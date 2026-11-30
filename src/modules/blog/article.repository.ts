@@ -166,7 +166,7 @@ const mongoArticleRepository: ArticleRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<ArticleDoc>();
     return doc ? fromDoc(doc) : null;
   },

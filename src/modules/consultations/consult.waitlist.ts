@@ -113,7 +113,7 @@ async function toView(d: Doc): Promise<WaitEntryView> {
 
 async function close(id: string, from: string[], status: WaitStatus, reason: string, extra: Record<string, unknown> = {}) {
   const { WaitlistModel: W } = await db();
-  return W.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: { status, openCustomer: null, endedAt: nowIso(), endReason: reason, ...extra } }, { new: true }).lean<Doc>();
+  return W.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: { status, openCustomer: null, endedAt: nowIso(), endReason: reason, ...extra } }, { returnDocument: "after" }).lean<Doc>();
 }
 
 async function astroBusy(astrologerId: string): Promise<boolean> {

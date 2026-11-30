@@ -267,7 +267,7 @@ const mongoRepo: AstrologerRepository = {
   async update(id, patch) {
     if (!isObjectId(id)) return null;
     const m = await M();
-    const d = await m.findOneAndUpdate({ _id: id, ...notDeleted }, { $set: toDoc(patch) }, { new: true, runValidators: true }).lean<AstrologerDoc>();
+    const d = await m.findOneAndUpdate({ _id: id, ...notDeleted }, { $set: toDoc(patch) }, { returnDocument: "after", runValidators: true }).lean<AstrologerDoc>();
     return d ? fromDoc(d) : null;
   },
   async remove(id) {

@@ -164,7 +164,7 @@ const mongoCouponRepository: CouponRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<CouponDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -188,7 +188,7 @@ const mongoCouponRepository: CouponRepository = {
         $or: [{ usageLimit: { $lte: 0 } }, { $expr: { $lt: ["$usedCount", "$usageLimit"] } }],
       },
       { $inc: { usedCount: 1 }, $push: { redemptions: redemption } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<CouponDoc>();
     return doc ? fromDoc(doc) : null;
   },

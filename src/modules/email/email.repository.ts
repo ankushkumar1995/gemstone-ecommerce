@@ -149,7 +149,7 @@ const mongoRepo: EmailRepository = {
     const d = await EmailTemplateModel.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: set },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<TemplateDoc>();
     return d ? tplFromDoc(d) : null;
   },

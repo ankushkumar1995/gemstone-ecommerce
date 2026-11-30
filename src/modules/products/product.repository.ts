@@ -572,7 +572,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<ProductDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -591,7 +591,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, isDeleted: true },
       { $set: { isDeleted: false, deletedAt: null, status: "draft" } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<ProductDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -608,7 +608,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $push: { variants: variant }, $set: { hasVariants: true } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<ProductDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -627,7 +627,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, "variants.sku": sku, ...notDeleted },
       { $set },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<ProductDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -637,7 +637,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $pull: { variants: { sku } } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<ProductDoc>();
     if (!doc) return null;
     // Keep hasVariants in sync if the matrix is now empty.
@@ -645,7 +645,7 @@ const mongoProductRepository: ProductRepository = {
       const synced = await M.findOneAndUpdate(
         { _id: id, ...notDeleted },
         { $set: { hasVariants: false } },
-        { new: true },
+        { returnDocument: "after" },
       ).lean<ProductDoc>();
       return synced ? fromDoc(synced) : fromDoc(doc);
     }
@@ -658,7 +658,7 @@ const mongoProductRepository: ProductRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $inc: { [field]: by } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<ProductDoc>();
     return doc ? fromDoc(doc) : null;
   },

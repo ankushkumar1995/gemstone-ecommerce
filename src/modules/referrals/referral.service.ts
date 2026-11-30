@@ -227,7 +227,7 @@ export const referralService = {
     const q = await ReferralModel.findOneAndUpdate(
       { _id: r._id, status: "pending" },
       { $set: { status: held, qualifiedAt: at, rechargeId, rechargePaise: amountPaise, rewardMonth: month, referrerCapped: capped } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<Doc>();
     if (q && held === "qualified") await reward(q);
   },
@@ -272,11 +272,11 @@ export const referralService = {
     const r = await ReferralModel.findById(id).lean<Doc>();
     if (!r) return fail(AppErrors.notFound("Referral not found"));
     if (decision === "approve") {
-      const q = await ReferralModel.findOneAndUpdate({ _id: id, status: "review" }, { $set: { status: "qualified", reviewNote: note.slice(0, 300), reviewedBy: adminName } }, { new: true }).lean<Doc>();
+      const q = await ReferralModel.findOneAndUpdate({ _id: id, status: "review" }, { $set: { status: "qualified", reviewNote: note.slice(0, 300), reviewedBy: adminName } }, { returnDocument: "after" }).lean<Doc>();
       if (!q) return fail(AppErrors.validation("Only a referral held for review can be approved."));
       await reward(q);
     } else {
-      const q = await ReferralModel.findOneAndUpdate({ _id: id, status: { $in: ["pending", "review"] } }, { $set: { status: "rejected", reviewNote: note.slice(0, 300), reviewedBy: adminName, rewardedAt: null } }, { new: true }).lean<Doc>();
+      const q = await ReferralModel.findOneAndUpdate({ _id: id, status: { $in: ["pending", "review"] } }, { $set: { status: "rejected", reviewNote: note.slice(0, 300), reviewedBy: adminName, rewardedAt: null } }, { returnDocument: "after" }).lean<Doc>();
       if (!q) return fail(AppErrors.validation("Only a pending or held referral can be rejected. Paid bonuses are not taken back."));
     }
     await auditService.record({ action: "status", entity: "customer", entityId: r.refereeId as string, entityLabel: `Referral ${r.code}`, summary: `Referral ${r.code} (${r.referrerName} → ${r.refereeName}) ${decision === "approve" ? "approved and paid" : "rejected"}${note ? `: ${note.slice(0, 120)}` : ""}`, actor: adminName }).catch(() => undefined);

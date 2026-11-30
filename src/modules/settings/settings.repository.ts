@@ -51,7 +51,7 @@ const mongoSettingsRepository: SettingsRepository = {
     await SettingsModel.findByIdAndUpdate(
       SETTINGS_ID,
       { $set: { data: next } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: "after" },
     );
     return { ...next };
   },

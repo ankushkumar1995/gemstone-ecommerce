@@ -262,7 +262,7 @@ const mongoCategoryRepository: CategoryRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: safe },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<CategoryDoc>();
     return doc ? fromDoc(doc) : null;
   },
@@ -282,7 +282,7 @@ const mongoCategoryRepository: CategoryRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, isDeleted: true },
       { $set: { isDeleted: false, deletedAt: null, status: "active" } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<CategoryDoc>();
     return doc ? fromDoc(doc) : null;
   },

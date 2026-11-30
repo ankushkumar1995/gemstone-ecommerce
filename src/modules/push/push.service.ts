@@ -202,7 +202,7 @@ async function drainOnce(maxRows = 1000): Promise<DrainResult> {
       const d = await PushOutboxModel.findOneAndUpdate(
         { status: "queued", sendAfter: { $lte: now() } },
         { $set: { status: "sending", leaseUntil: new Date(Date.now() + LEASE_MS).toISOString() }, $inc: { attempts: 1 } },
-        { sort: { sendAfter: 1 }, new: true },
+        { sort: { sendAfter: 1 }, returnDocument: "after" },
       ).lean<Doc>();
       if (!d) break;
       claimed.push(rowOf(d));
@@ -393,7 +393,7 @@ export const pushService = {
         $set: { customerId, platform: input.platform, app: (input.app ?? "").slice(0, 80), appVersion: (input.appVersion ?? "").slice(0, 30), deviceName: (input.deviceName ?? "").slice(0, 80), active: true, disabledReason: null, lastSeenAt: at },
         $setOnInsert: { createdAt: at },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: "after" },
     ).lean<Doc>();
     // Keep the newest few devices per customer.
     const extra = await PushDeviceModel.find({ customerId, active: true }).sort({ lastSeenAt: -1 }).skip(MAX_DEVICES).select("token").lean<Doc[]>();

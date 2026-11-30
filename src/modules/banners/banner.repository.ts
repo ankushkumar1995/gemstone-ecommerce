@@ -121,7 +121,7 @@ const mongoBannerRepository: BannerRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<BannerDoc>();
     return doc ? fromDoc(doc) : null;
   },

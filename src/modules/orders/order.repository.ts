@@ -256,7 +256,7 @@ const mongoOrderRepository: OrderRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<OrderDoc>();
     if (doc) nudgePush(patch);
     return doc ? fromDoc(doc) : null;
@@ -267,7 +267,7 @@ const mongoOrderRepository: OrderRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted, status: { $in: statuses }, ...(paymentStatus ? { paymentStatus } : {}) },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<OrderDoc>();
     if (doc) nudgePush(patch);
     return doc ? fromDoc(doc) : null;

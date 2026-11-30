@@ -174,7 +174,7 @@ const mongoCustomerRepository: CustomerRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<CustomerDoc>();
     return doc ? fromDoc(doc) : null;
   },

@@ -315,7 +315,7 @@ async function reverse(sale: RemedySale, reason: string, by: string): Promise<bo
   const done = await RemedySaleModel.findOneAndUpdate(
     { _id: sale.id, status: sale.status },
     { $set: { status: "reversed", reversedAt: at, reason }, ...push("reversed", reason, by) },
-    { new: true },
+    { returnDocument: "after" },
   ).lean<Doc>();
   if (!done) return false;
   if (sale.status === "confirmed") {
@@ -332,7 +332,7 @@ async function confirm(sale: RemedySale): Promise<boolean> {
   const done = await RemedySaleModel.findOneAndUpdate(
     { _id: sale.id, status: "pending" },
     { $set: { status: "confirmed", confirmedAt: at }, ...push("confirmed", `Commission ${inr(sale.commissionPaise)} added to earnings`) },
-    { new: true },
+    { returnDocument: "after" },
   ).lean<Doc>();
   if (!done) return false;
   await writeLedger(saleOut(done));

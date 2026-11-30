@@ -52,17 +52,17 @@ async function get(id: string): Promise<ConsultSession | null> {
 /** Compare-and-set: apply only while the session is still in `from`. */
 async function cas(id: string, from: ConsultSession["status"][], set: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<ConsultSession | null> {
   const { ConsultSessionModel } = await M();
-  return out(await ConsultSessionModel.findOneAndUpdate({ _id: id, status: { $in: from }, ...extra }, { $set: set, $inc: { version: 1 } }, { new: true }).lean<Doc>());
+  return out(await ConsultSessionModel.findOneAndUpdate({ _id: id, status: { $in: from }, ...extra }, { $set: set, $inc: { version: 1 } }, { returnDocument: "after" }).lean<Doc>());
 }
 
 async function bumpVersion(id: string, set: Record<string, unknown>) {
   const { ConsultSessionModel } = await M();
-  return out(await ConsultSessionModel.findOneAndUpdate({ _id: id }, { $set: set, $inc: { version: 1 } }, { new: true }).lean<Doc>());
+  return out(await ConsultSessionModel.findOneAndUpdate({ _id: id }, { $set: set, $inc: { version: 1 } }, { returnDocument: "after" }).lean<Doc>());
 }
 
 async function systemMessage(s: ConsultSession, text: string): Promise<void> {
   const { ConsultSessionModel, ConsultMessageModel } = await M();
-  const bumped = await ConsultSessionModel.findOneAndUpdate({ _id: s.id }, { $inc: { msgSeq: 1, version: 1 } }, { new: true }).lean<Doc>();
+  const bumped = await ConsultSessionModel.findOneAndUpdate({ _id: s.id }, { $inc: { msgSeq: 1, version: 1 } }, { returnDocument: "after" }).lean<Doc>();
   if (!bumped) return;
   await ConsultMessageModel.create({ sessionId: s.id, seq: bumped.msgSeq as number, from: "system", text, at: nowIso() }).catch(() => undefined);
 }
@@ -114,7 +114,7 @@ async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSessi
     const next = out(await ConsultSessionModel.findOneAndUpdate(
       { _id: cur.id, status: "active", minutesCharged: k },
       { $inc: { minutesCharged: 1, freeUsed: free, chargedPaise: paid, version: 1 } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<Doc>());
     // Someone else counted this minute (the wallet key made the charge a no-op): re-read.
     cur = next ?? (await get(cur.id)) ?? cur;
@@ -306,7 +306,7 @@ async function touch(s: ConsultSession, role: ConsultRole): Promise<ConsultSessi
   if (Date.now() - last < 5_000 || !OPEN.includes(s.status)) return s;
   const { ConsultSessionModel } = await M();
   // Presence is not a "change" for long-poll purposes: no version bump.
-  const d = await ConsultSessionModel.findOneAndUpdate({ _id: s.id }, { $set: { [`lastSeen.${role}`]: nowIso() } }, { new: true }).lean<Doc>();
+  const d = await ConsultSessionModel.findOneAndUpdate({ _id: s.id }, { $set: { [`lastSeen.${role}`]: nowIso() } }, { returnDocument: "after" }).lean<Doc>();
   return out(d) ?? s;
 }
 
@@ -480,7 +480,7 @@ export const consultService = {
     const bumped = out(await ConsultSessionModel.findOneAndUpdate(
       { _id: id, status: "active" },
       { $inc: { msgSeq: 1, version: 1 }, $set: { [`lastSeen.${role}`]: at, [`typing.${role}`]: null, [`read.${role}`]: s.msgSeq + 1, ...(firstReply ? { firstReplyAt: at, ...(s.billFrom ? {} : { billFrom: at }) } : {}) } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<Doc>());
     if (!bumped) return fail(AppErrors.validation("This chat has ended.", { reason: "NOT_ACTIVE" }));
     try {
@@ -572,7 +572,7 @@ export const consultService = {
     const done = out(await ConsultSessionModel.findOneAndUpdate(
       { _id: id, "tips.requestId": { $ne: requestId } },
       { $inc: { tipPaise: amountPaise, version: 1 }, $push: { tips: { requestId, amountPaise, at } } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean<Doc>());
     const cur = done ?? (await get(id)) ?? s;
     if (done) {
@@ -648,7 +648,7 @@ export const consultService = {
     if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > left) return fail(AppErrors.validation(`Refund between ₹0.01 and ₹${left / 100}`));
     const { ConsultSessionModel } = await M();
     // Reserve the amount first (atomic), so two clicks cannot refund twice.
-    const held = await ConsultSessionModel.findOneAndUpdate({ _id: id, refundedPaise: s.refundedPaise }, { $inc: { refundedPaise: amountPaise, version: 1 } }, { new: true }).lean<Doc>();
+    const held = await ConsultSessionModel.findOneAndUpdate({ _id: id, refundedPaise: s.refundedPaise }, { $inc: { refundedPaise: amountPaise, version: 1 } }, { returnDocument: "after" }).lean<Doc>();
     if (!held) return fail(AppErrors.conflict("This chat was just updated. Reload and try again."));
     try {
       const w = await wallet();

@@ -146,7 +146,7 @@ export const customerAccountService = {
           },
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean();
     if (!doc) return fail(AppErrors.unauthorized("Not signed in"));
     return ok({ id: String(doc._id), name: doc.name ?? "", phone: doc.phone ?? undefined });
@@ -301,7 +301,7 @@ export const customerAccountService = {
     const doc = await M.findOneAndUpdate(
       { _id: customerId, isDeleted: { $ne: true } },
       { $addToSet: { wishlist: id } },
-      { new: true },
+      { returnDocument: "after" },
     )
       .select("wishlist")
       .lean();
@@ -316,7 +316,7 @@ export const customerAccountService = {
     const doc = await M.findOneAndUpdate(
       { _id: customerId, isDeleted: { $ne: true } },
       { $pull: { wishlist: id } },
-      { new: true },
+      { returnDocument: "after" },
     )
       .select("wishlist")
       .lean();

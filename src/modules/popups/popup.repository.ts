@@ -198,7 +198,7 @@ const mongoPopupRepository: PopupRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: toDoc(patch) },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).lean<PopupDoc>();
     return doc ? fromDoc(doc) : null;
   },

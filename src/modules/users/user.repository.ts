@@ -268,7 +268,7 @@ const mongoUserRepository: UserRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, ...notDeleted },
       { $set: safe },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     )
       .select(PUBLIC_FIELDS)
       .lean();
@@ -298,7 +298,7 @@ const mongoUserRepository: UserRepository = {
     const doc = await M.findOneAndUpdate(
       { _id: id, isDeleted: true },
       { $set: { isDeleted: false, deletedAt: null, deletedBy: null, status: "active" } },
-      { new: true },
+      { returnDocument: "after" },
     )
       .select(PUBLIC_FIELDS)
       .lean();
@@ -318,7 +318,7 @@ const mongoUserRepository: UserRepository = {
     const doc = await M.findByIdAndUpdate(
       id,
       { $inc: { tokenVersion: 1 }, $set: { refreshTokenHash: null, refreshFingerprint: null } },
-      { new: true },
+      { returnDocument: "after" },
     )
       .select("tokenVersion")
       .lean();

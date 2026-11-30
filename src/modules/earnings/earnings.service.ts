@@ -220,7 +220,7 @@ async function move(id: string, from: PayoutStatus[], to: PayoutStatus, by: stri
   return payoutOut(await AstroPayoutModel.findOneAndUpdate(
     { _id: id, status: { $in: from } },
     { $set: { status: to, updatedAt: at, ...done, ...set }, $push: { history: { at, status: to, by, ...(note ? { note } : {}) } } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean<Doc>());
 }
 

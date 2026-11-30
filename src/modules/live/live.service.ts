@@ -182,20 +182,20 @@ async function get(id: string): Promise<LiveSession | null> {
 
 async function cas(id: string, from: LiveStatus[], set: Record<string, unknown>): Promise<LiveSession | null> {
   const { LiveSessionModel } = await M();
-  return out(await LiveSessionModel.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: set, $inc: { version: 1 } }, { new: true }).lean<Doc>());
+  return out(await LiveSessionModel.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: set, $inc: { version: 1 } }, { returnDocument: "after" }).lean<Doc>());
 }
 
 async function bump(id: string, update: Record<string, unknown>, filter: Record<string, unknown> = {}): Promise<LiveSession | null> {
   const { LiveSessionModel } = await M();
   const u = { ...update, $inc: { ...((update.$inc as Record<string, number>) ?? {}), version: 1 } };
-  return out(await LiveSessionModel.findOneAndUpdate({ _id: id, ...filter }, u, { new: true }).lean<Doc>());
+  return out(await LiveSessionModel.findOneAndUpdate({ _id: id, ...filter }, u, { returnDocument: "after" }).lean<Doc>());
 }
 
 /** Mute a viewer on this live: no more comments or questions; their waiting question leaves the line (Super Chat refunded). */
 async function muteViewer(s: LiveSession, customerId: string, actor: string, extra: Record<string, unknown> = {}): Promise<void> {
   const { LiveQueueModel } = await M();
   await bump(s.id, { ...extra, $addToSet: { muted: customerId } });
-  const theirs = await LiveQueueModel.findOneAndUpdate({ openKey: `${s.id}:${customerId}`, status: "waiting" }, { $set: { status: "skipped", openKey: null, updatedAt: nowIso() } }, { new: true }).lean<Doc>();
+  const theirs = await LiveQueueModel.findOneAndUpdate({ openKey: `${s.id}:${customerId}`, status: "waiting" }, { $set: { status: "skipped", openKey: null, updatedAt: nowIso() } }, { returnDocument: "after" }).lean<Doc>();
   if (theirs) await settleSuper(theirs, "refunded", s, actor);
 }
 
@@ -221,7 +221,7 @@ async function addEvent(
   const bumped = out(await LiveSessionModel.findOneAndUpdate(
     { _id: liveId, ...(opts.anyStatus ? {} : { status: "live" }) },
     { $inc: { seq: 1, ...(opts.inc ?? {}) } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean<Doc>());
   if (!bumped) return null;
   try {
@@ -303,7 +303,7 @@ async function beat(s: LiveSession): Promise<LiveSession> {
   if (Date.now() - last < 5_000) return s;
   const { LiveSessionModel } = await M();
   // Presence is not a "change" for long-poll purposes: no version bump.
-  const d = await LiveSessionModel.findOneAndUpdate({ _id: s.id }, { $set: { lastBeatAt: nowIso() } }, { new: true }).lean<Doc>();
+  const d = await LiveSessionModel.findOneAndUpdate({ _id: s.id }, { $set: { lastBeatAt: nowIso() } }, { returnDocument: "after" }).lean<Doc>();
   return out(d) ?? s;
 }
 
@@ -358,7 +358,7 @@ async function startRecorder(s: LiveSession, vs: LiveVideoSettings): Promise<Liv
       $or: [{ "stream.startingAt": null }, { "stream.startingAt": { $lt: new Date(Date.now() - START_LOCK_MS).toISOString() } }],
     },
     { $set: { "stream.startingAt": lockAt } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean<Doc>();
   if (!locked) return (await get(s.id)) ?? s;
   const run = Date.now();
@@ -984,7 +984,7 @@ export const liveService = {
     const r = await addEvent(id, { kind: "comment", by: "customer", name, text: shown, customerId: cid, clientId, shadow }, shadow ? {} : { inc: { commentCount: 1 } });
     if (!r) return fail(AppErrors.validation("This live has ended.", { reason: "NOT_LIVE" }));
     if (shadow) {
-      const row = await LiveViewerModel.findOneAndUpdate({ liveId: id, customerId: cid }, { $inc: { strikes: 1 } }, { new: true }).select("strikes").lean<Doc>();
+      const row = await LiveViewerModel.findOneAndUpdate({ liveId: id, customerId: cid }, { $inc: { strikes: 1 } }, { returnDocument: "after" }).select("strikes").lean<Doc>();
       const limit = st.live.autoMuteStrikes;
       if (limit > 0 && ((row?.strikes as number) ?? 0) >= limit) await muteViewer(s, cid, "System");
     }
@@ -1001,7 +1001,7 @@ export const liveService = {
     // Cap per viewer so one phone cannot inflate the count forever.
     const r = await LiveViewerModel.updateOne({ liveId: id, customerId: who.customerId, likes: { $lt: 3000 } }, { $inc: { likes: n } });
     if (r.matchedCount === 0) return ok({ likes: s.likes });
-    const d = await LiveSessionModel.findOneAndUpdate({ _id: id }, { $inc: { likes: n } }, { new: true }).select("likes").lean<Doc>();
+    const d = await LiveSessionModel.findOneAndUpdate({ _id: id }, { $inc: { likes: n } }, { returnDocument: "after" }).select("likes").lean<Doc>();
     return ok({ likes: (d?.likes as number) ?? s.likes + n });
   },
 
@@ -1107,7 +1107,7 @@ export const liveService = {
         entry = await LiveQueueModel.findOneAndUpdate(
           { _id: existing._id, status: "waiting", $or: [{ paidPaise: 0 }, { paidPaise: null }] },
           { $set: { paidPaise: paid.pricePaise, paidSplit: split, paidKey, paidState: "held", question: clean, updatedAt: at, rankAt: at } },
-          { new: true },
+          { returnDocument: "after" },
         ).lean<Doc>();
       } else {
         const d = await LiveQueueModel.create({
@@ -1158,7 +1158,7 @@ export const liveService = {
     const s = await get(id);
     if (!s) return fail(AppErrors.notFound("This live is not available"));
     const { LiveQueueModel } = await M();
-    const q = await LiveQueueModel.findOneAndUpdate({ openKey: `${id}:${customerId}`, status: "waiting" }, { $set: { status: "left", openKey: null, updatedAt: nowIso() } }, { new: true }).lean<Doc>();
+    const q = await LiveQueueModel.findOneAndUpdate({ openKey: `${id}:${customerId}`, status: "waiting" }, { $set: { status: "left", openKey: null, updatedAt: nowIso() } }, { returnDocument: "after" }).lean<Doc>();
     if (q) await settleSuper(q, "refunded", s, "Customer");
     const after = q ? ((await bump(id, {})) ?? s) : s;
     return ok(await meOf(after, customerId));
@@ -1334,7 +1334,7 @@ export const liveService = {
         const cid = e?.customerId as string | undefined;
         if (!cid) return fail(AppErrors.validation("This comment cannot be muted"));
         next = await bump(id, { $addToSet: { muted: cid }, $push: { hiddenSeqs: { $each: [seq], $slice: -300 } }, ...(s.superPin?.seq === seq ? { $set: { superPin: null } } : {}) });
-        const theirs = await LiveQueueModel.findOneAndUpdate({ openKey: `${id}:${cid}`, status: "waiting" }, { $set: { status: "skipped", openKey: null, updatedAt: nowIso() } }, { new: true }).lean<Doc>();
+        const theirs = await LiveQueueModel.findOneAndUpdate({ openKey: `${id}:${cid}`, status: "waiting" }, { $set: { status: "skipped", openKey: null, updatedAt: nowIso() } }, { returnDocument: "after" }).lean<Doc>();
         if (theirs) await settleSuper(theirs, "refunded", s, "Astrologer");
         break;
       }
@@ -1385,7 +1385,7 @@ export const liveService = {
           next = await bump(id, { $set: { answering: { queueId: qid, name: q.name, question: q.question, paidPaise: (q.paidPaise as number) ?? 0 } } });
           await addEvent(id, { kind: "system", by: "system", name: "", text: `Now answering ${q.name}: "${String(q.question).slice(0, 120)}"` });
         } else {
-          const closed = await LiveQueueModel.findOneAndUpdate({ _id: qid, status: { $in: ["waiting", "answering"] } }, { $set: { status: action === "done" ? "answered" : "skipped", openKey: null, updatedAt: at } }, { new: true }).lean<Doc>();
+          const closed = await LiveQueueModel.findOneAndUpdate({ _id: qid, status: { $in: ["waiting", "answering"] } }, { $set: { status: action === "done" ? "answered" : "skipped", openKey: null, updatedAt: at } }, { returnDocument: "after" }).lean<Doc>();
           // Answered = the astrologer keeps the Super Chat; skipped = the customer gets it back.
           if (closed) await settleSuper(closed, action === "done" ? "earned" : "refunded", s, "Astrologer");
           next = await bump(id, s.answering?.queueId === qid ? { $set: { answering: null } } : {});

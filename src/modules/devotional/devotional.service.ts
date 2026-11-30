@@ -245,7 +245,7 @@ export const devotionalService = {
     if (!p.success) return fail(AppErrors.validation(p.error.issues[0]?.message ?? "Check the form", { issues: p.error.issues.slice(0, 20) }));
     const { DevotionalItemModel } = await M();
     if (p.data.slug !== cur.value.slug && (await DevotionalItemModel.exists({ slug: p.data.slug, _id: { $ne: id } }))) return fail(AppErrors.conflict("This slug is already used. Pick another.", { field: "slug" }));
-    const d = await DevotionalItemModel.findOneAndUpdate({ _id: id }, { $set: { ...p.data, updatedBy: admin } }, { new: true }).lean<Doc>();
+    const d = await DevotionalItemModel.findOneAndUpdate({ _id: id }, { $set: { ...p.data, updatedBy: admin } }, { returnDocument: "after" }).lean<Doc>();
     invalidate();
     const what = cur.value.status !== p.data.status ? (p.data.status === "published" ? "Published" : "Unpublished") : "Updated";
     await auditService.record({ action: "update", entity: "page", entityId: id, entityLabel: p.data.title, summary: `${what} ${p.data.kind} "${p.data.title}"`, actor: admin }).catch(() => undefined);

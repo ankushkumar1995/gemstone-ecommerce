@@ -24,7 +24,7 @@ import { auditService } from "@/modules/audit";
 import { astroSettingsService } from "@/modules/astro-settings";
 import { astrologerService } from "@/modules/astrologers";
 import { maskContacts } from "@/modules/consultations/consult.mask";
-import { activeLiveEgress, EgressStatus, liveHlsUrl, liveIdOfRoom, liveVideoConfigured, publisherToken, startHlsEgress, stopEgress } from "@/core/livekit";
+import { activeLiveEgress, closeRoom, EgressStatus, liveHlsUrl, liveIdOfRoom, liveVideoConfigured, publisherToken, roomViewerCount, startHlsEgress, stopEgress, viewerToken } from "@/core/livekit";
 import type { WebhookEvent } from "livekit-server-sdk";
 import type { LiveVideoSettings } from "@/modules/astro-settings/astro-settings";
 import { LIVE_TAGS, type LiveEndReason, type LiveEvent, type LiveEventKind, type LiveGift, type LiveQueueItem, type LiveSession, type LiveStatus, type LiveStream } from "./live.types";
@@ -364,7 +364,7 @@ async function startRecorder(s: LiveSession, vs: LiveVideoSettings): Promise<Liv
   const run = Date.now();
   let egressId: string;
   try {
-    egressId = await startHlsEgress(s.id, run, { kind: v.kind, orientation: v.orientation, quality: vs.quality });
+    egressId = await startHlsEgress(s.id, run, { astrologerId: s.astrologerId, kind: v.kind, orientation: v.orientation, quality: vs.quality });
   } catch (e) {
     await logVideo("live recorder start failed", { liveId: s.id, fails: v.fails + 1, error: e instanceof Error ? e.message : String(e) });
     await LiveSessionModel.updateOne({ _id: s.id, "stream.startingAt": lockAt }, { $set: { "stream.startingAt": null, "stream.failedAt": nowIso() }, $inc: { "stream.fails": 1 } });
@@ -495,6 +495,8 @@ async function endLive(s: LiveSession, reason: LiveEndReason, actor: string, at 
     await LiveSessionModel.updateOne({ _id: s.id, "stream.egressId": rec.egressId }, { $set: { "stream.egressId": null, "stream.playbackUrl": null }, $inc: { videoSeconds: runSeconds(rec) } });
     if (liveVideoConfigured()) await stopEgress(rec.egressId).catch(() => undefined);
   }
+  // Real-time viewers are disconnected at once (no one keeps watching an ended live).
+  if (liveVideoConfigured()) await closeRoom(s.id).catch(() => undefined);
   const { LiveQueueModel } = await M();
   // Super Chats: the one being answered is kept; the ones still waiting go back to the customers.
   const paid = await LiveQueueModel.find({ liveId: s.id, status: { $in: ["waiting", "answering"] }, paidState: "held" }).lean<Doc[]>();
@@ -695,6 +697,11 @@ export interface LiveView {
    * · starting · live (viewers get it) · retrying (a start failed, trying again).
    */
   video: { on: boolean; kind: "video" | "audio" | null; state: "off" | "waiting" | "starting" | "live" | "retrying"; audioOnlyAllowed: boolean; waitForViewers: boolean; minutes: number } | null;
+  /**
+   * The astrologer is publishing and real-time viewing is on: app builds with
+   * WebRTC ask `POST /live/:id/watch` for a seat (falls back to `stream`).
+   */
+  realtime: { kind: "video" | "audio" } | null;
   role: LiveRole;
   /** Latest Super Chat while its highlight is on (null after `until`). */
   superPin: LiveSession["superPin"];
@@ -772,6 +779,8 @@ async function view(s: LiveSession, role: LiveRole): Promise<LiveView> {
       waitForViewers: st.live.video.waitForViewers,
       minutes: Math.round((s.videoSeconds + runSeconds(s.stream)) / 60),
     } : null,
+    realtime: s.status === "live" && s.stream && st.live.video.enabled && st.live.video.realtime && st.live.video.realtimeMaxViewers > 0 && liveVideoConfigured()
+      ? { kind: s.stream.kind } : null,
     role,
     superPin: s.status === "live" && s.superPin && Date.parse(s.superPin.until) > Date.now() && !s.hiddenSeqs.includes(s.superPin.seq) ? s.superPin : null,
     tags: s.tags, featured: s.featured,
@@ -901,15 +910,16 @@ export const liveService = {
    * events after `after`, else waits up to `waitMs`. Keeps the caller's
    * presence fresh (viewer count / astrologer heartbeat) and runs the sweep.
    */
-  async events(who: LiveWho, id: string, after: number, v: number, waitMs: number): Promise<Result<{ live: LiveView; events: LiveEvent[]; me: LiveMe | null; queue: LiveQueueItem[] | null; gifts: LiveGift[]; config: LiveConfig | null }>> {
+  async events(who: LiveWho, id: string, after: number, v: number, waitMs: number, opts: { realtime?: boolean } = {}): Promise<Result<{ live: LiveView; events: LiveEvent[]; me: LiveMe | null; queue: LiveQueueItem[] | null; gifts: LiveGift[]; config: LiveConfig | null }>> {
     let s = await get(id);
     if (!s) return fail(AppErrors.notFound("This live is not available"));
     const role = roleOf(s, who);
     const { LiveEventModel, LiveQueueModel } = await M();
     const until = Date.now() + Math.min(Math.max(waitMs, 0), 20_000);
     for (;;) {
-      // Any viewer (signed in or not) keeps the video recorder wanted.
-      if (role !== "astrologer") await touchDemand(s!).catch(() => undefined);
+      // A viewer on the HLS copy keeps its recorder wanted. Real-time (WebRTC)
+      // viewers do not need it, so a live watched only in real time pays no recorder.
+      if (role !== "astrologer" && !opts.realtime) await touchDemand(s!).catch(() => undefined);
       s = await sweepOne(s!);
       if (role === "astrologer") s = await beat(s);
       if (role === "customer" && who.customerId) await touchViewer(s, who.customerId).catch(() => undefined);
@@ -936,6 +946,26 @@ export const liveService = {
       await new Promise((r) => setTimeout(r, 1000));
       s = (await get(id)) ?? s;
     }
+  },
+
+  /**
+   * A seat for real-time viewing (WebRTC). `mode: "hls"` = no seat (full, off,
+   * or nothing published): the app keeps the HLS copy. Signed-in viewers only.
+   * The cap is soft: viewers counted from LiveKit, cached a few seconds.
+   */
+  async watchToken(customerId: string, id: string): Promise<Result<{ mode: "rtc"; url: string; token: string; publisher: string } | { mode: "hls"; reason: "off" | "full" | "not_live" }>> {
+    const s = await get(id);
+    if (!s) return fail(AppErrors.notFound("This live is not available"));
+    if (s.status !== "live" || !s.stream) return ok({ mode: "hls", reason: "not_live" });
+    const vs = (await astroSettingsService.get()).live.video;
+    if (!vs.enabled || !vs.realtime || vs.realtimeMaxViewers <= 0 || !liveVideoConfigured()) return ok({ mode: "hls", reason: "off" });
+    const key = `live:rtc:${id}`;
+    let n = cache.get<number>(key);
+    if (n === undefined || n === null) { n = await roomViewerCount(id); cache.set(key, n, 5); }
+    if (n >= vs.realtimeMaxViewers) return ok({ mode: "hls", reason: "full" });
+    cache.set(key, n + 1, 5); // the next caller in these seconds sees this seat taken
+    const t = await viewerToken(id, customerId, await customerName(customerId));
+    return ok({ mode: "rtc", ...t, publisher: `astro-${s.astrologerId}` });
   },
 
   /* ---------- customer ---------- */

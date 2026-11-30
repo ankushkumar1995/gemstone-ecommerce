@@ -15,7 +15,7 @@ import "server-only";
  * Everything is optional: without LIVEKIT_* env the live simply has no video.
  */
 import {
-  AccessToken, AudioCodec, EgressClient, EgressStatus, EncodingOptions, RoomConfiguration, S3Upload,
+  AccessToken, AudioCodec, EgressClient, EgressStatus, EncodingOptions, RoomConfiguration, RoomServiceClient, S3Upload,
   SegmentedFileOutput, SegmentedFileProtocol, VideoCodec, WebhookReceiver, type WebhookEvent,
 } from "livekit-server-sdk";
 import { env } from "@/core/config/env";
@@ -50,7 +50,8 @@ export function liveHlsUrl(liveId: string, run: number): string {
 export async function publisherToken(liveId: string, astrologerId: string, name: string): Promise<{ url: string; token: string }> {
   const at = new AccessToken(env.LIVEKIT_API_KEY!, env.LIVEKIT_API_SECRET!, { identity: publisherIdentity(astrologerId), name, ttl: "4h" });
   at.addGrant({ roomJoin: true, room: liveRoomName(liveId), canPublish: true, canSubscribe: false, canPublishData: false });
-  at.roomConfig = new RoomConfiguration({ departureTimeout: 20, emptyTimeout: 60, maxParticipants: 4 });
+  // No participant cap here: real-time viewers join the same room (the server caps them).
+  at.roomConfig = new RoomConfiguration({ departureTimeout: 20, emptyTimeout: 60 });
   return { url: env.LIVEKIT_URL!, token: await at.toJwt() };
 }
 
@@ -79,6 +80,7 @@ function upload(): S3Upload {
 }
 
 export interface RecorderOptions {
+  astrologerId: string;
   kind: "video" | "audio";
   orientation: "portrait" | "landscape";
   quality: "540p" | "720p";
@@ -94,8 +96,8 @@ function encoding(o: RecorderOptions): EncodingOptions {
     width: portrait ? short : long,
     height: portrait ? long : short,
     framerate: hi ? 30 : 24,
-    videoCodec: VideoCodec.H264_MAIN,
-    videoBitrate: hi ? 2500 : 1200,
+    videoCodec: VideoCodec.H264_HIGH,
+    videoBitrate: hi ? 2800 : 1400,
     keyFrameInterval: 2,
     audioCodec: AudioCodec.AAC,
     audioBitrate: 64,
@@ -114,12 +116,42 @@ export async function startHlsEgress(liveId: string, run: number, o: RecorderOpt
     segmentDuration: 2,
     output: { case: "s3", value: upload() },
   });
-  const info = await egressClient().startRoomCompositeEgress(liveRoomName(liveId), output, {
-    layout: "speaker",
-    audioOnly: o.kind === "audio",
-    encodingOptions: encoding(o),
-  });
+  // Video: record the astrologer's own camera + mic (no page render in between,
+  // so sharper picture and sound in sync). Audio: a mic-only mix.
+  const info = o.kind === "video"
+    ? await egressClient().startParticipantEgress(liveRoomName(liveId), publisherIdentity(o.astrologerId), { segments: output }, { encodingOptions: encoding(o) })
+    : await egressClient().startRoomCompositeEgress(liveRoomName(liveId), output, { layout: "speaker", audioOnly: true, encodingOptions: encoding(o) });
   return info.egressId;
+}
+
+/* ---------------- real-time viewers (WebRTC) ---------------- */
+
+const roomClient = () => new RoomServiceClient(httpHost(), env.LIVEKIT_API_KEY!, env.LIVEKIT_API_SECRET!);
+export const viewerIdentity = (customerId: string) => `viewer-${customerId}`;
+
+/**
+ * Token for one viewer: may only watch and listen in this live's room
+ * (no camera, no mic, no data). Short-lived; LiveKit refreshes it while connected.
+ */
+export async function viewerToken(liveId: string, customerId: string, name: string): Promise<{ url: string; token: string }> {
+  const at = new AccessToken(env.LIVEKIT_API_KEY!, env.LIVEKIT_API_SECRET!, { identity: viewerIdentity(customerId), name, ttl: "30m" });
+  at.addGrant({ roomJoin: true, room: liveRoomName(liveId), canPublish: false, canSubscribe: true, canPublishData: false, canUpdateOwnMetadata: false });
+  return { url: env.LIVEKIT_URL!, token: await at.toJwt() };
+}
+
+/** People connected to the room right now (astrologer + real-time viewers). */
+export async function roomViewerCount(liveId: string): Promise<number> {
+  try {
+    const list = await roomClient().listParticipants(liveRoomName(liveId));
+    return list.filter((p) => p.identity.startsWith("viewer-")).length;
+  } catch {
+    return 0; // room not created yet
+  }
+}
+
+/** Close the room: everyone is disconnected at once (live ended). */
+export async function closeRoom(liveId: string): Promise<void> {
+  await roomClient().deleteRoom(liveRoomName(liveId));
 }
 
 export async function stopEgress(egressId: string): Promise<void> {

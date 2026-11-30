@@ -249,6 +249,11 @@ export function AstroSettingsForm() {
             <Toggle checked={s.live.video.waitForViewers} onChange={(v) => set("live", { ...s.live, video: { ...s.live.video, waitForViewers: v } })} label="Send video only while someone is watching" />
             <Toggle checked={s.live.video.allowAudioOnly} onChange={(v) => set("live", { ...s.live, video: { ...s.live.video, allowAudioOnly: v } })} label="Allow audio-only lives" />
           </div>
+          <div className="grid items-end gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2"><Toggle checked={s.live.video.realtime} onChange={(v) => set("live", { ...s.live, video: { ...s.live.video, realtime: v } })} label="Real-time viewing in the app (under 1 second behind, HD)" /></div>
+            <Num label="Real-time seats per live" hint="Viewers after this get the 5 to 10 s copy" value={s.live.video.realtimeMaxViewers} onChange={(n) => set("live", { ...s.live, video: { ...s.live.video, realtimeMaxViewers: n } })} />
+          </div>
+          <p className="text-xs" style={{ color: "var(--a-muted)" }}>Real-time seats are billed per viewer (about ₹6 to ₹7 per viewer per hour in HD, lower on weak networks). The 5 to 10 s copy below is billed once per live, however many watch.</p>
           <p className="text-xs" style={{ color: "var(--a-muted)" }}>The astrologer&apos;s camera is free; the copy sent to viewers is billed per minute (audio about 4 times cheaper than video). With &quot;only while someone is watching&quot;, a live nobody watches costs nothing, and the first viewer sees the video after about 10 seconds.</p>
         </div>
         <div className="border-t pt-4" style={{ borderColor: "var(--a-border)" }}>

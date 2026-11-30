@@ -24,7 +24,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   maybeSweepLives();
   const sp = request.nextUrl.searchParams;
   const n = (k: string, d: number) => { const x = Number(sp.get(k)); return Number.isFinite(x) ? Math.floor(x) : d; };
-  const r = await liveService.events(who, id, Math.max(0, n("after", 0)), n("v", -1), sp.get("wait") === "1" ? 20_000 : 0);
+  // rt=1: this viewer watches over WebRTC (no HLS recorder needed for them).
+  const r = await liveService.events(who, id, Math.max(0, n("after", 0)), n("v", -1), sp.get("wait") === "1" ? 20_000 : 0, { realtime: sp.get("rt") === "1" });
   if (!r.ok) return jsonError(r.error);
   const out = jsonOk(r.value);
   out.headers.set("Cache-Control", "private, no-store");

@@ -201,8 +201,15 @@ export interface LiveVideoSettings {
   idleStopSec: number;
   /** Astrologers may go live with the mic only (about 4 times cheaper). */
   allowAudioOnly: boolean;
+  /**
+   * Real-time viewing (WebRTC, under 1 s behind, HD that adapts to the network).
+   * Billed per viewer, so only the first `realtimeMaxViewers` get it; the rest,
+   * old app versions and Expo Go get the HLS copy (5 to 10 s behind).
+   */
+  realtime: boolean;
+  realtimeMaxViewers: number;
 }
-export const DEFAULT_LIVE_VIDEO: LiveVideoSettings = { enabled: true, quality: "540p", waitForViewers: true, idleStopSec: 120, allowAudioOnly: true };
+export const DEFAULT_LIVE_VIDEO: LiveVideoSettings = { enabled: true, quality: "720p", waitForViewers: true, idleStopSec: 120, allowAudioOnly: true, realtime: true, realtimeMaxViewers: 200 };
 export interface SuperChatSettings {
   enabled: boolean;
   /** Price (₹) and how long (seconds) the highlight stays pinned on screen. */
@@ -329,6 +336,8 @@ export const astroSettingsSchema = z.object({
       waitForViewers: z.boolean(),
       idleStopSec: z.number().int().min(30).max(900),
       allowAudioOnly: z.boolean(),
+      realtime: z.boolean().default(true),
+      realtimeMaxViewers: z.number().int().min(0).max(5000).default(200),
     }).default(DEFAULT_LIVE_VIDEO),
   }),
   payouts: z.object({

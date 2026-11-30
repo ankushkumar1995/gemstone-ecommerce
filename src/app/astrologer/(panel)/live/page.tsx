@@ -15,13 +15,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Ban, BarChart3, CalendarClock, Check, EyeOff, Gift, Heart, IndianRupee, MessageSquare, Mic, MicOff, Pencil, Pin, Radio, Reply, Send, SkipForward, Users, Zap, Video, VideoOff, VolumeX, WifiOff, X } from "lucide-react";
+import { Ban, BarChart3, CalendarClock, Check, EyeOff, Gift, Heart, IndianRupee, MessageSquare, Mic, MicOff, Pencil, Pin, Radio, Reply, Send, SkipForward, Sparkles, Users, Zap, Video, VideoOff, VolumeX, WifiOff, X } from "lucide-react";
 import { AdminButton, AdminInput, AdminSelect, AdminTextarea, Badge, Card, ConfirmDialog, Field, Modal, PageHeader, StatsSkeleton, Toggle, useAdminToast, useOnMount } from "@/app/admin/_components";
 import { partnerApi, type LiveEvent, type LiveQueueItem, type LiveTemplates, type LiveView } from "@/lib/astrologer-api";
 import { LIVE_TAGS } from "@/modules/live/live.types";
 import { usePartner } from "../../_components/partner-context";
 import { useConsultInbox } from "../../_components/consult-inbox";
 import { LiveReportCard } from "../../_components/live-report";
+import {
+  BACKGROUND_IMAGES, BEAUTY_PRESETS, DEFAULT_LOOK, backgroundImage, beautyTrack, loadLook, paramsOf, saveLook, supportsBeauty,
+  type BackgroundChoice, type BeautyTrack, type Look,
+} from "../../_components/camera-effects";
 
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const clock = (secs: number) => {
@@ -500,6 +504,8 @@ function LiveConsole({ first, onEnded }: { first: LiveView; onEnded: (s: LiveVie
  * Closing the tab or ending the live stops it; the room closes 20 s after we leave.
  */
 type LkRoom = import("livekit-client").Room;
+type LkVideoTrack = import("livekit-client").LocalVideoTrack;
+type BgProcessor = import("@livekit/track-processors").BackgroundProcessorWrapper;
 type Mode = "video" | "audio";
 
 const VIDEO_STATE: Record<NonNullable<LiveView["video"]>["state"], string> = {
@@ -518,9 +524,69 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
   const [mode, setMode] = useState<Mode>("video");
   const [mic, setMic] = useState(true);
   const v = live.video;
+  // Camera look (beauty + background), remembered on this computer.
+  const [look, setLook] = useState<Look>(DEFAULT_LOOK);
+  const lookRef = useRef<Look>(DEFAULT_LOOK);
+  const [beautyOk, setBeautyOk] = useState(false);
+  const [bgOk, setBgOk] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
+  const camRef = useRef<LkVideoTrack | null>(null);
+  const rawRef = useRef<MediaStreamTrack | null>(null);
+  const beautyRef = useRef<BeautyTrack | null>(null);
+  const bgRef = useRef<BgProcessor | null>(null);
+  useOnMount(() => {
+    const l = loadLook();
+    lookRef.current = l;
+    setLook(l);
+    setBeautyOk(supportsBeauty());
+    void import("@livekit/track-processors").then((m) => setBgOk(m.supportsBackgroundProcessors())).catch(() => setBgOk(false));
+  });
+
+  /** Stop the camera, its touch-up and its background effect. */
+  const releaseCamera = useCallback(() => {
+    void camRef.current?.stopProcessor().catch(() => undefined);
+    camRef.current?.stop();
+    beautyRef.current?.stop();
+    rawRef.current?.stop();
+    camRef.current = null; beautyRef.current = null; rawRef.current = null; bgRef.current = null;
+  }, []);
 
   // Leave the room when the console unmounts (tab closed, live ended).
-  useEffect(() => () => { void roomRef.current?.disconnect(); roomRef.current = null; }, []);
+  useEffect(() => () => { void roomRef.current?.disconnect(); roomRef.current = null; releaseCamera(); }, [releaseCamera]);
+
+  function updateLook(next: Look) {
+    lookRef.current = next;
+    setLook(next);
+    saveLook(next);
+    beautyRef.current?.set(paramsOf(next));
+  }
+
+  /** Blur or picture behind the person. Turns itself off (with a message) if the device cannot do it. */
+  async function applyBackground(choice: BackgroundChoice, announce = true) {
+    const cam = camRef.current;
+    if (!cam) return;
+    setBgBusy(true);
+    try {
+      if (choice.id === "none") {
+        if (bgRef.current) { await cam.stopProcessor(); bgRef.current = null; }
+        return;
+      }
+      const { BackgroundProcessor, supportsBackgroundProcessors } = await import("@livekit/track-processors");
+      if (!supportsBackgroundProcessors()) { if (announce) toast("This browser cannot change the background. Use Chrome or Edge.", "error"); return; }
+      const opts = choice.id === "img"
+        ? { mode: "virtual-background" as const, imagePath: backgroundImage(choice.key) }
+        : { mode: "background-blur" as const, blurRadius: choice.id === "blur-strong" ? 24 : 10 };
+      if (bgRef.current) await bgRef.current.switchTo(opts);
+      else { const p = BackgroundProcessor(opts); await cam.setProcessor(p); bgRef.current = p; }
+    } catch {
+      if (announce) toast("Could not change the background on this computer.", "error");
+      await cam.stopProcessor().catch(() => undefined);
+      bgRef.current = null;
+      updateLook({ ...lookRef.current, background: { id: "none" } });
+    } finally {
+      setBgBusy(false);
+    }
+  }
 
   async function start(m: Mode) {
     if (state !== "off") return;
@@ -529,19 +595,42 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
     try {
       const t = await partnerApi.live.act<{ url: string; token: string }>(live.id, "video-token");
       if (!t.ok) { toast(t.message, "error"); setState("off"); return; }
-      const { Room, RoomEvent, Track, VideoPresets } = await import("livekit-client");
-      const room = new Room({ adaptiveStream: false, dynacast: false, videoCaptureDefaults: { resolution: VideoPresets.h720.resolution } });
+      const { AudioPresets, LocalVideoTrack, Room, RoomEvent, Track, VideoPresets } = await import("livekit-client");
+      // HD camera, sent in three sizes (simulcast): each real-time viewer gets the
+      // best one their network can take, and layers nobody watches are paused (dynacast).
+      const room = new Room({
+        adaptiveStream: false,
+        dynacast: true,
+        videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        publishDefaults: {
+          simulcast: true,
+          videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+          videoSimulcastLayers: [VideoPresets.h360, VideoPresets.h540],
+          audioPreset: AudioPresets.music,
+          dtx: false,
+          red: true,
+          degradationPreference: "maintain-framerate",
+        },
+      });
       room.on(RoomEvent.Disconnected, () => { roomRef.current = null; setState("off"); });
       await room.connect(t.data.url, t.data.token);
       roomRef.current = room;
       let orientation: "portrait" | "landscape" = "landscape";
       if (m === "video") {
-        await room.localParticipant.setCameraEnabled(true);
-        const cam = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-        if (cam && videoRef.current) cam.attach(videoRef.current);
+        const raw = (await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } })).getVideoTracks()[0];
         // The viewers' picture follows the camera: a phone held upright gives a portrait stream.
-        const set = cam?.mediaStreamTrack.getSettings();
-        if (set?.width && set?.height && set.height > set.width) orientation = "portrait";
+        const set = raw.getSettings();
+        if (set.width && set.height && set.height > set.width) orientation = "portrait";
+        // Beauty touch-up runs on the frames before publishing, so viewers see the preview.
+        const bt = beautyOk ? beautyTrack(raw, paramsOf(lookRef.current)) : null;
+        beautyRef.current = bt;
+        rawRef.current = raw;
+        const cam = new LocalVideoTrack(bt?.track ?? raw, undefined, true);
+        camRef.current = cam;
+        await room.localParticipant.publishTrack(cam, { source: Track.Source.Camera, name: "camera" });
+        if (videoRef.current) cam.attach(videoRef.current);
+        await applyBackground(lookRef.current.background, false);
       }
       await room.localParticipant.setMicrophoneEnabled(true);
       const on = await partnerApi.live.act(live.id, "video-on", { kind: m, orientation });
@@ -557,6 +646,7 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
       toast(msg, "error");
       await roomRef.current?.disconnect();
       roomRef.current = null;
+      releaseCamera();
       setState("off");
     }
   }
@@ -564,6 +654,7 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
   async function stop() {
     await roomRef.current?.disconnect();
     roomRef.current = null;
+    releaseCamera();
     setState("off");
     const r = await partnerApi.live.act(live.id, "video-off");
     if (r.ok) onLive(r.data.live);
@@ -617,6 +708,11 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
         )}
       </div>
       {state === "on" && v && v.state !== "off" && <p className="text-xs" style={{ color: v.state === "retrying" ? "var(--a-danger, #b91c1c)" : "var(--a-muted)" }} role="status">{VIDEO_STATE[v.state]}</p>}
+      {state === "on" && mode === "video" && (
+        <LookControls look={look} beautyOk={beautyOk} bgOk={bgOk} bgBusy={bgBusy}
+          onLook={updateLook}
+          onBackground={(b) => { updateLook({ ...lookRef.current, background: b }); void applyBackground(b); }} />
+      )}
       {state === "on" ? (
         <div className="flex flex-wrap gap-2">
           <AdminButton variant="outline" onClick={toggleMic}>{mic ? <><Mic size={15} /> Mute mic</> : <><MicOff size={15} /> Unmute</>}</AdminButton>
@@ -629,10 +725,74 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
         </div>
       )}
       <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>
-        Viewers see and hear you about 5 to 10 seconds late, so give them a moment to react. Keep this tab open while live.
+        In the new app, viewers see and hear you within a second. Older app versions are 5 to 10 seconds late. Keep this tab open while live.
         {v && v.minutes > 0 ? ` Sent to viewers so far: ${v.minutes} min.` : ""}
       </p>
     </Card>
+  );
+}
+
+/** Beauty looks, fine-tune sliders and backgrounds. Changes show at once, for viewers too. */
+function LookControls({ look, beautyOk, bgOk, bgBusy, onLook, onBackground }: {
+  look: Look; beautyOk: boolean; bgOk: boolean; bgBusy: boolean;
+  onLook: (l: Look) => void; onBackground: (b: BackgroundChoice) => void;
+}) {
+  const p = paramsOf(look);
+  const chip = (on: boolean) => `shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition ${on ? "text-white" : "hover:bg-black/[0.04]"}`;
+  const chipStyle = (on: boolean) => (on ? { background: "var(--a-gold)", borderColor: "var(--a-gold)" } : { borderColor: "var(--a-border)", color: "var(--a-fg)" });
+  const tune = (patch: Partial<typeof p>) => onLook({ ...look, beauty: "custom", custom: { ...p, ...patch } });
+  const bgOn = (b: BackgroundChoice) => look.background.id === b.id && (b.id !== "img" || (look.background.id === "img" && look.background.key === b.key));
+  const BGS: { b: BackgroundChoice; label: string; swatch?: string }[] = [
+    { b: { id: "none" }, label: "None" },
+    { b: { id: "blur" }, label: "Blur" },
+    { b: { id: "blur-strong" }, label: "Strong blur" },
+    ...BACKGROUND_IMAGES.map((x) => ({ b: { id: "img" as const, key: x.key }, label: x.label, swatch: `linear-gradient(135deg, ${x.colors[0]}, ${x.colors[1]}, ${x.colors[2]})` })),
+  ];
+  return (
+    <div className="space-y-3 rounded-lg border p-3" style={{ borderColor: "var(--a-border)" }}>
+      <div>
+        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--a-fg)" }}><Sparkles size={13} /> Beauty</p>
+        {beautyOk ? (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {BEAUTY_PRESETS.map((b) => (
+                <button key={b.id} type="button" onClick={() => onLook({ ...look, beauty: b.id, custom: null })} className={chip(look.beauty === b.id)} style={chipStyle(look.beauty === b.id)}>{b.label}</button>
+              ))}
+              {look.beauty === "custom" && <span className={chip(true)} style={chipStyle(true)}>Custom</span>}
+            </div>
+            <div className="mt-2 grid gap-2">
+              <Slider label="Soft skin" value={Math.round(p.smooth * 100)} min={0} max={100} onChange={(n) => tune({ smooth: n / 100 })} />
+              <Slider label="Light" value={Math.round((p.brightness - 1) * 100)} min={-10} max={30} onChange={(n) => tune({ brightness: 1 + n / 100 })} />
+              <Slider label="Warmth" value={Math.round(p.warmth * 100)} min={0} max={30} onChange={(n) => tune({ warmth: n / 100 })} />
+              <Slider label="Colour" value={Math.round((p.saturate - 1) * 100)} min={-20} max={40} onChange={(n) => tune({ saturate: 1 + n / 100 })} />
+            </div>
+          </>
+        ) : <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>Beauty needs Chrome or Edge on a computer.</p>}
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs font-semibold" style={{ color: "var(--a-fg)" }}>Background {bgBusy && <span className="font-normal" style={{ color: "var(--a-faint)" }}>· applying…</span>}</p>
+        {bgOk ? (
+          <div className="flex flex-wrap gap-1.5">
+            {BGS.map(({ b, label, swatch }) => (
+              <button key={label} type="button" disabled={bgBusy} onClick={() => onBackground(b)} className={`${chip(bgOn(b))} inline-flex items-center gap-1.5 disabled:opacity-60`} style={chipStyle(bgOn(b))}>
+                {swatch && <span className="inline-block h-3 w-3 rounded-full border border-white/50" style={{ background: swatch }} />}{label}
+              </button>
+            ))}
+          </div>
+        ) : <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>This browser cannot change the background. Use Chrome or Edge.</p>}
+        <p className="mt-1.5 text-[11px]" style={{ color: "var(--a-faint)" }}>Sit in good light facing a window or lamp: it looks better than any filter. Effects use your computer; if the video stutters, choose None.</p>
+      </div>
+    </div>
+  );
+}
+
+function Slider({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <label className="grid grid-cols-[72px_1fr_32px] items-center gap-2 text-[11px]" style={{ color: "var(--a-muted)" }}>
+      {label}
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[var(--a-gold)]" aria-label={label} />
+      <span className="text-right tabular-nums">{value}</span>
+    </label>
   );
 }
 

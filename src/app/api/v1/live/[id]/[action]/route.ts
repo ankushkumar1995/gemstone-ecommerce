@@ -60,6 +60,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   switch (action) {
+    case "watch": {
+      if (!who.customerId) return jsonOk({ mode: "hls", reason: "off" });
+      if (!limit("watch", 20)) return jsonOk({ mode: "hls", reason: "full" });
+      const r = await liveService.watchToken(who.customerId, id);
+      if (!r.ok) return jsonError(r.error);
+      const out = jsonOk(r.value);
+      out.headers.set("Cache-Control", "private, no-store");
+      return out;
+    }
     case "comment": {
       if (!limit("comment", 30)) return jsonError(AppErrors.rateLimited("You are commenting too fast. Please slow down."));
       const p = parse(comment, body);

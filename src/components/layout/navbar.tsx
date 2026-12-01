@@ -53,6 +53,7 @@ const navLinks: NavLink[] = [
       { label: "Rudraksha", href: "/rudraksha-recommendation", desc: "Your mukhi rudraksha" },
       { label: "Lucky Dates", href: "/lucky-dates-calculator", desc: "Numerology & lucky number" },
       { label: "Love Calculator", href: "/love-calculator", desc: "FLAMES & love match (fun)" },
+      { label: "Life Expectancy", href: "/life-expectancy-calculator", desc: "Lifespan, health age & score" },
     ],
   },
   { label: "Blog", href: "/blog" },

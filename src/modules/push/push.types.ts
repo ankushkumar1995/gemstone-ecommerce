@@ -26,7 +26,7 @@
 import type { PushGroup } from "@/modules/astro-settings/astro-settings";
 export type { PushGroup };
 
-export const PUSH_GROUPS: PushGroup[] = ["live", "reminders", "chat", "wallet", "orders"];
+export const PUSH_GROUPS: PushGroup[] = ["live", "reminders", "chat", "wallet", "orders", "astro"];
 
 export type PushStatus = "queued" | "sending" | "sent" | "skipped" | "failed" | "expired";
 

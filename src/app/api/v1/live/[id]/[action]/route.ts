@@ -33,7 +33,7 @@ const ask = z.object({ question: z.string().max(500), paidPaise: z.number().int(
 const remind = z.object({ on: z.boolean() });
 const chat = z.object({ question: z.string().max(300).optional().default("") });
 
-const ASTRO_ACTIONS = new Set(["start", "cancel", "end", "pin", "hide", "mute", "block", "settings", "answer", "done", "skip", "video-token", "video-on", "video-off"]);
+const ASTRO_ACTIONS = new Set(["start", "cancel", "end", "pin", "hide", "mute", "block", "settings", "answer", "done", "skip", "video-token", "video-on", "video-off", "coach"]);
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; action: string }> }) {
   const who = await liveWho();
@@ -46,6 +46,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (ASTRO_ACTIONS.has(action)) {
     if (!who.astrologerId) return jsonError(AppErrors.forbidden("Only the astrologer can do this"));
     if (!limit("mod", 120)) return jsonError(AppErrors.rateLimited("Too many actions. Please slow down."));
+    if (action === "coach") {
+      const c = await liveService.coach(who.astrologerId, id, body);
+      return c.ok ? jsonOk(c.value) : jsonError(c.error);
+    }
     if (action === "video-token") {
       const t = await liveService.videoToken(who.astrologerId, id);
       return t.ok ? jsonOk(t.value) : jsonError(t.error);

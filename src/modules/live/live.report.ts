@@ -39,6 +39,8 @@ export interface LiveReport {
   chats: { joinedLine: number; tookTurn: number; started: number; minutes: number; earningPaise: number };
   earnings: { livePaise: number; chatPaise: number; totalPaise: number };
   commissionPct: number;
+  /** Eye-contact coach: share of the time the face was seen that the astrologer looked at the camera. Null = coach was off. */
+  eyeContact: { pct: number; seenSec: number } | null;
   serverNow: string;
 }
 
@@ -136,6 +138,10 @@ export async function liveReport(astrologerId: string, id: string): Promise<Resu
     },
     earnings: { livePaise, chatPaise: chatEarning, totalPaise: livePaise + chatEarning },
     commissionPct: (s.commissionPct as number) ?? 0,
+    // Under a minute of data says nothing, so no score is shown.
+    eyeContact: Number(s.eyeSeenSec ?? 0) >= 60
+      ? { pct: Math.round((Number(s.eyeLookSec ?? 0) / Number(s.eyeSeenSec)) * 100), seenSec: Number(s.eyeSeenSec) }
+      : null,
     serverNow: new Date().toISOString(),
   });
 }

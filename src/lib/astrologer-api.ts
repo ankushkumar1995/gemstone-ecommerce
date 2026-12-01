@@ -128,7 +128,7 @@ export const partnerApi = {
     create: (data: { title: string; topic?: string; tags?: string[]; scheduledAt?: string | null }) => request<{ live: LiveView }>("/api/v1/astrologer/live", json("POST", data)),
     events: (id: string, after: number, v: number, wait: boolean, signal?: AbortSignal) =>
       request<{ live: LiveView; events: LiveEvent[]; queue: LiveQueueItem[] | null }>(`/api/v1/live/${encodeURIComponent(id)}?after=${after}&v=${v}${wait ? "&wait=1" : ""}`, { signal }),
-    act: <T = { live: LiveView }>(id: string, action: "start" | "cancel" | "end" | "pin" | "hide" | "mute" | "block" | "settings" | "answer" | "done" | "skip" | "comment" | "video-token" | "video-on" | "video-off", body?: unknown) =>
+    act: <T = { live: LiveView }>(id: string, action: "start" | "cancel" | "end" | "pin" | "hide" | "mute" | "block" | "settings" | "answer" | "done" | "skip" | "comment" | "video-token" | "video-on" | "video-off" | "coach", body?: unknown) =>
       request<T>(`/api/v1/live/${encodeURIComponent(id)}/${action}`, json("POST", body ?? {})),
   },
   liveTools: {

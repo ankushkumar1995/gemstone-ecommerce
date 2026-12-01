@@ -80,9 +80,29 @@ export interface AstroProgramSettings {
   remedy: RemedySettings;
   /** Push notifications to the customer app. */
   push: PushSettings;
+  /** AI palm reading (photo of the palm). */
+  palm: PalmSettings;
+  /** Life expectancy (longevity) calculator in the app and on the website. */
+  longevity: LongevitySettings;
   updatedAt?: string;
 }
-export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders";
+export interface LongevitySettings {
+  enabled: boolean;
+  /** Youngest age allowed (the tool is for adults). */
+  minAge: number;
+  /** Show "health age" (your body is like a X year old). */
+  showHealthAge: boolean;
+  /** Show the "what your kundli says about health" link to astrologers and remedies. */
+  showAstroLink: boolean;
+}
+export interface PalmSettings {
+  enabled: boolean;
+  /** Readings per person per day (each costs an AI call). */
+  dailyLimit: number;
+}
+export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3 };
+export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
+export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro";
 export interface PushSettings {
   /** Master switch: off = nothing is sent (the in-app inbox still fills). */
   enabled: boolean;
@@ -273,9 +293,11 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   firstChat: { astrologerPayPct: 50, maxRate: 0 },
   referral: { enabled: true, referrerReward: 100, refereeReward: 100, minRecharge: 200, monthlyCap: 10, applyWithinDays: 7, qualifyWithinDays: 30 },
   remedy: { enabled: true, commissionPct: 10, attributionDays: 7, confirmAfterDays: 7, allowProducts: true, allowPoojas: true, maxPerChat: 5, maxCommission: 0 },
+  longevity: DEFAULT_LONGEVITY,
+  palm: DEFAULT_PALM,
   push: {
     enabled: true,
-    groups: { live: true, reminders: true, chat: true, wallet: true, orders: true },
+    groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true },
     quietStart: "22:00",
     quietEnd: "08:00",
     liveDailyCap: 5,
@@ -383,12 +405,22 @@ export const astroSettingsSchema = z.object({
   }),
   push: z.object({
     enabled: z.boolean(),
-    groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean() }),
+    groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean(), astro: z.boolean().default(true) }),
     quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24 hour)"),
     quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24 hour)"),
     liveDailyCap: z.number().int().min(0).max(50),
     liveFanoutMax: z.number().int().min(10).max(1_000_000),
     chatCooldownSec: z.number().int().min(10).max(3600),
+  }),
+  longevity: z.object({
+    enabled: z.boolean(),
+    minAge: z.number().int().min(18).max(40),
+    showHealthAge: z.boolean(),
+    showAstroLink: z.boolean(),
+  }),
+  palm: z.object({
+    enabled: z.boolean(),
+    dailyLimit: z.number().int().min(1).max(50),
   }),
 }).partial().refine((v) => v.minRate === undefined || v.maxRate === undefined || v.minRate <= v.maxRate, { message: "minRate must be ≤ maxRate" });
 
@@ -421,6 +453,8 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   referral: { ...DEFAULT_ASTRO_SETTINGS.referral, ...(stored?.referral ?? {}) },
   firstChat: { ...DEFAULT_ASTRO_SETTINGS.firstChat, ...(stored?.firstChat ?? {}) },
   remedy: { ...DEFAULT_ASTRO_SETTINGS.remedy, ...(stored?.remedy ?? {}) },
+  longevity: { ...DEFAULT_LONGEVITY, ...(stored?.longevity ?? {}) },
+  palm: { ...DEFAULT_PALM, ...(stored?.palm ?? {}) },
   push: { ...DEFAULT_ASTRO_SETTINGS.push, ...(stored?.push ?? {}), groups: { ...DEFAULT_ASTRO_SETTINGS.push.groups, ...(stored?.push?.groups ?? {}) } },
 });
 

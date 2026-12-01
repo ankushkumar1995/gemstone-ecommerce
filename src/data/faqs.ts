@@ -85,6 +85,13 @@ export const pitraDoshFaqs: Faq[] = [
   { q: "Is Pitra Dosha permanent?", a: "No. It indicates an area needing attention and is eased with sincere remedies and good karma. An astrologer can assess its strength and guide you." },
 ];
 
+export const longevityFaqs: Faq[] = [
+  { q: "How accurate is the life expectancy calculator?", a: "It gives the average for people with answers like yours, based on India's SRS life table and large medical studies. Any one person can live shorter or longer, so we show a range, never one age. It is not a medical test." },
+  { q: "Is my health data saved?", a: "No. Your answers are used once to calculate the result and are not stored on our servers. In the app they stay only on your phone so you can recheck later." },
+  { q: "What is health age?", a: "The age of an average Indian who has the same number of years ahead as you. A health age lower than your real age means your habits are working in your favour." },
+  { q: "What adds the most years?", a: "For most people: not smoking or using tobacco, regular brisk walking, a healthy weight, and keeping blood pressure and sugar under control. The result shows the top changes for you." },
+];
+
 export const loveCalcFaqs: Faq[] = [
   { q: "Is the love calculator accurate?", a: "It's a fun, name-based tool (including the classic FLAMES game), not real astrology. For genuine compatibility, use Kundli Matching with both birth charts." },
   { q: "What does FLAMES mean?", a: "FLAMES stands for Friends, Lovers, Affectionate, Marriage, Enemies and Siblings — a nostalgic game that gives a playful relationship label from two names." },

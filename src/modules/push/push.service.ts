@@ -32,7 +32,7 @@ const MAX_DEVICES = 10;
 const LEASE_MS = 60_000;
 const RECEIPT_DELAY_MS = 15 * 60_000;
 
-const CHANNEL: Record<PushGroup, PushChannel> = { chat: "chat", wallet: "chat", live: "live", reminders: "live", orders: "orders" };
+const CHANNEL: Record<PushGroup, PushChannel> = { chat: "chat", wallet: "chat", live: "live", reminders: "live", orders: "orders", astro: "default" };
 /** Retry wait: 30 s, 1 min, 2 min, 4 min… */
 const backoff = (attempt: number) => Math.min(30_000 * 2 ** Math.max(0, attempt - 1), 30 * 60_000);
 

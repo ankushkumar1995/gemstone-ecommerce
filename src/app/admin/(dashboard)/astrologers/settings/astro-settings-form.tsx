@@ -185,7 +185,7 @@ export function AstroSettingsForm() {
           <Toggle checked={s.push.enabled} onChange={(v) => set("push", { ...s.push, enabled: v })} label="Send push notifications" />
         </div>
         <div className="flex flex-wrap gap-6">
-          {([["live", "Astrologer went live"], ["reminders", "\"Remind me\" lives"], ["chat", "Chat, your turn"], ["wallet", "Low balance"], ["orders", "Orders & bookings"]] as const).map(([k, label]) => (
+          {([["live", "Astrologer went live"], ["reminders", "\"Remind me\" lives"], ["chat", "Chat, your turn"], ["wallet", "Low balance"], ["orders", "Orders & bookings"], ["astro", "Gochar (planet) alerts"]] as const).map(([k, label]) => (
             <Toggle key={k} checked={s.push.groups[k]} onChange={(v) => set("push", { ...s.push, groups: { ...s.push.groups, [k]: v } })} label={label} />
           ))}
         </div>
@@ -197,6 +197,29 @@ export function AstroSettingsForm() {
           <Num label="New message alert at most every (sec)" hint="Per chat; the newest replaces the older" value={s.push.chatCooldownSec} onChange={(n) => set("push", { ...s.push, chatCooldownSec: n })} />
         </div>
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>During quiet hours, chat, &quot;your turn&quot; and low-balance alerts still come through. Other alerts wait until the end, and live alerts that would be out of date by then are dropped. Delivery, failures and a test send are in Push notifications.</p>
+      </Card>
+
+      <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Life expectancy calculator (app and website)</p>
+          <Toggle checked={s.longevity.enabled} onChange={(v) => set("longevity", { ...s.longevity, enabled: v })} label="Show the calculator" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Youngest age allowed" hint="18 to 40" value={s.longevity.minAge} onChange={(n) => set("longevity", { ...s.longevity, minAge: n })} />
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Toggle checked={s.longevity.showHealthAge} onChange={(v) => set("longevity", { ...s.longevity, showHealthAge: v })} label="Show “health age”" />
+          <Toggle checked={s.longevity.showAstroLink} onChange={(v) => set("longevity", { ...s.longevity, showAstroLink: v })} label="Show astrologer and remedy links" />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Based on India&apos;s official life table (SRS 2016-20) and large published studies on smoking, weight, BP, diabetes, exercise, sleep, food, alcohol and stress. Results are shown as a range, never one age. Answers are not stored. The research numbers live in code with their sources, so a change goes through review.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: "var(--a-border)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>AI palm reading (app)</p>
+          <Toggle checked={s.palm.enabled} onChange={(v) => set("palm", { ...s.palm, enabled: v })} label="Show palm reading" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Readings per person per day" hint="Each reading is one AI call (about ₹0.3)" value={s.palm.dailyLimit} onChange={(n) => set("palm", { ...s.palm, dailyLimit: n })} />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Needs GEMINI_API_KEY on the server (use a paid-tier key so photos are not used for training). Photos are sent to the AI once and never stored; unclear photos do not count against the limit.</p>
       </Card>
 
       <Card className="space-y-4 p-5">

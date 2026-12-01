@@ -151,6 +151,47 @@ export function backgroundImage(key: string): string {
   return url;
 }
 
+/* ---------------- camera and mic choice ---------------- */
+
+const DEV_KEY = "astro.live.devices.v1";
+export interface DeviceChoice { cam: string | null; mic: string | null }
+export function loadDevices(): DeviceChoice {
+  try { return { cam: null, mic: null, ...(JSON.parse(localStorage.getItem(DEV_KEY) ?? "{}") as Partial<DeviceChoice>) }; } catch { return { cam: null, mic: null }; }
+}
+export function saveDevices(d: DeviceChoice) {
+  try { localStorage.setItem(DEV_KEY, JSON.stringify(d)); } catch { /* private mode */ }
+}
+
+/** Cameras and mics on this computer (names show once the browser has camera permission). */
+export async function listDevices(): Promise<{ cams: MediaDeviceInfo[]; mics: MediaDeviceInfo[] }> {
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return { cams: all.filter((d) => d.kind === "videoinput" && d.deviceId), mics: all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "communications") };
+  } catch { return { cams: [], mics: [] }; }
+}
+
+/** An AI camera that can fix eye contact (NVIDIA Broadcast and similar virtual cameras). */
+export const isEyeContactCamera = (label: string) => /nvidia broadcast|broadcast|studio effects|maxine/i.test(label);
+
+/** The chosen camera at 720p, or the default one if it is no longer plugged in. */
+export async function openCamera(deviceId: string | null): Promise<MediaStreamTrack> {
+  const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  if (deviceId) {
+    try {
+      return (await navigator.mediaDevices.getUserMedia({ video: { ...base, deviceId: { exact: deviceId } } })).getVideoTracks()[0];
+    } catch (e) {
+      if (e instanceof Error && /NotAllowed|Permission/i.test(e.name)) throw e;
+    }
+  }
+  return (await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: "user" } })).getVideoTracks()[0];
+}
+
+/* ---------------- camera mode (read near the camera) ---------------- */
+
+const CAM_MODE_KEY = "astro.live.cammode.v1";
+export const loadCameraMode = () => { try { return localStorage.getItem(CAM_MODE_KEY) === "1"; } catch { return false; } };
+export const saveCameraMode = (on: boolean) => { try { localStorage.setItem(CAM_MODE_KEY, on ? "1" : "0"); } catch { /* private mode */ } };
+
 /* ---------------- saved choice ---------------- */
 
 const KEY = "astro.live.look.v1";

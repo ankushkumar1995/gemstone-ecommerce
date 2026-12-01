@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Ban, BarChart3, CalendarClock, Check, EyeOff, Gift, Heart, IndianRupee, MessageSquare, Mic, MicOff, Pencil, Pin, Radio, Reply, Send, SkipForward, Sparkles, Users, Zap, Video, VideoOff, VolumeX, WifiOff, X } from "lucide-react";
+import { Ban, BarChart3, CalendarClock, Check, Eye, EyeOff, Gift, Heart, IndianRupee, MessageSquare, Mic, MicOff, Pencil, Pin, Radio, Reply, Send, SkipForward, Sparkles, Users, Zap, Video, VideoOff, VolumeX, WifiOff, X } from "lucide-react";
 import { AdminButton, AdminInput, AdminSelect, AdminTextarea, Badge, Card, ConfirmDialog, Field, Modal, PageHeader, StatsSkeleton, Toggle, useAdminToast, useOnMount } from "@/app/admin/_components";
 import { partnerApi, type LiveEvent, type LiveQueueItem, type LiveTemplates, type LiveView } from "@/lib/astrologer-api";
 import { LIVE_TAGS } from "@/modules/live/live.types";
@@ -23,9 +23,11 @@ import { usePartner } from "../../_components/partner-context";
 import { useConsultInbox } from "../../_components/consult-inbox";
 import { LiveReportCard } from "../../_components/live-report";
 import {
-  BACKGROUND_IMAGES, BEAUTY_PRESETS, DEFAULT_LOOK, backgroundImage, beautyTrack, loadLook, paramsOf, saveLook, supportsBeauty,
-  type BackgroundChoice, type BeautyTrack, type Look,
+  BACKGROUND_IMAGES, BEAUTY_PRESETS, DEFAULT_LOOK, backgroundImage, beautyTrack, isEyeContactCamera, listDevices, loadCameraMode, loadDevices, loadLook,
+  openCamera, paramsOf, saveCameraMode, saveDevices, saveLook, supportsBeauty,
+  type BackgroundChoice, type BeautyTrack, type DeviceChoice, type Look,
 } from "../../_components/camera-effects";
+import { loadCoachOn, saveCoachOn, useEyeCoach } from "../../_components/eye-coach";
 
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const clock = (secs: number) => {
@@ -249,6 +251,9 @@ function LiveConsole({ first, onEnded }: { first: LiveView; onEnded: (s: LiveVie
   const [quickBusy, setQuickBusy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useOnMount(() => { void partnerApi.liveTools.templates().then((r) => { if (r.ok) setTpl(r.data.templates); }); });
+  // Camera mode: comments shown right under the camera (remembered on this computer).
+  const [camMode, setCamMode] = useState(false);
+  useOnMount(() => setCamMode(loadCameraMode()));
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [blockTarget, setBlockTarget] = useState<{ seq: number; name: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -320,6 +325,7 @@ function LiveConsole({ first, onEnded }: { first: LiveView; onEnded: (s: LiveVie
   const feed = shown.filter((e) => e.kind !== "join");
   const answering = live.answering;
   const waiting = queue.filter((q) => q.status === "waiting");
+  const toggleCamMode = (on: boolean) => { setCamMode(on); saveCameraMode(on); };
 
   return (
     <div className="space-y-4">
@@ -327,8 +333,13 @@ function LiveConsole({ first, onEnded }: { first: LiveView; onEnded: (s: LiveVie
         <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-2.5 py-1 text-xs font-bold tracking-wide text-white"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</span>
         <h1 className="min-w-0 flex-1 truncate text-xl font-semibold" style={{ color: "var(--a-fg)" }}>{live.title}</h1>
         <span className="text-sm tabular-nums" style={{ color: "var(--a-muted)" }}>{clock(elapsed)}{left !== null && left < 15 * 60 ? ` · ends in ${clock(left)}` : ""}</span>
+        <AdminButton variant={camMode ? "primary" : "outline"} onClick={() => toggleCamMode(!camMode)} title="Shows new comments right under your camera, so you look at viewers while reading">
+          <Eye size={15} /> {camMode ? "Camera mode on" : "Camera mode"}
+        </AdminButton>
         <AdminButton variant="danger" onClick={() => setConfirmEnd(true)}>End live</AdminButton>
       </div>
+
+      {camMode && <CameraStrip answering={answering} feed={feed} onClose={() => toggleCamMode(false)} />}
 
       {room.netDown && <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900" role="status"><WifiOff size={16} /> Connection lost. Reconnecting… Keep this tab open, the live ends if you are away for 90 seconds.</div>}
 
@@ -534,6 +545,15 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
   const rawRef = useRef<MediaStreamTrack | null>(null);
   const beautyRef = useRef<BeautyTrack | null>(null);
   const bgRef = useRef<BgProcessor | null>(null);
+  // Eye-contact coach: watches the raw camera (before effects) while the camera is on.
+  const [rawTrack, setRawTrack] = useState<MediaStreamTrack | null>(null);
+  const [coachOn, setCoachOn] = useState(true);
+  useOnMount(() => setCoachOn(loadCoachOn()));
+  const liveId = live.id;
+  const sendCoach = useCallback((seen: number, looking: number) => {
+    void partnerApi.live.act(liveId, "coach", { seen, looking }).catch(() => undefined);
+  }, [liveId]);
+  const coach = useEyeCoach(rawTrack, coachOn && state === "on" && mode === "video", sendCoach);
   useOnMount(() => {
     const l = loadLook();
     lookRef.current = l;
@@ -549,10 +569,73 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
     beautyRef.current?.stop();
     rawRef.current?.stop();
     camRef.current = null; beautyRef.current = null; rawRef.current = null; bgRef.current = null;
+    setRawTrack(null);
   }, []);
 
   // Leave the room when the console unmounts (tab closed, live ended).
   useEffect(() => () => { void roomRef.current?.disconnect(); roomRef.current = null; releaseCamera(); }, [releaseCamera]);
+
+  // Camera and mic choice (an AI camera like NVIDIA Broadcast can fix eye contact).
+  const devRef = useRef<DeviceChoice>({ cam: null, mic: null });
+  const [dev, setDev] = useState<DeviceChoice>({ cam: null, mic: null });
+  const [devices, setDevices] = useState<{ cams: MediaDeviceInfo[]; mics: MediaDeviceInfo[] }>({ cams: [], mics: [] });
+  const [switching, setSwitching] = useState(false);
+  const orientationRef = useRef<"portrait" | "landscape">("landscape");
+  const refreshDevices = useCallback(async () => setDevices(await listDevices()), []);
+  useOnMount(() => {
+    const d = loadDevices();
+    devRef.current = d;
+    setDev(d);
+    void refreshDevices();
+  });
+  // A camera or mic plugged in or out shows up in the lists at once.
+  useEffect(() => {
+    const md = navigator.mediaDevices;
+    if (!md?.addEventListener) return;
+    const on = () => void refreshDevices();
+    md.addEventListener("devicechange", on);
+    return () => md.removeEventListener("devicechange", on);
+  }, [refreshDevices]);
+
+  async function chooseCamera(id: string) {
+    const next = { ...devRef.current, cam: id || null };
+    devRef.current = next; setDev(next); saveDevices(next);
+    const cam = camRef.current;
+    if (state !== "on" || mode !== "video" || !cam) return;
+    setSwitching(true);
+    try {
+      const raw = await openCamera(next.cam);
+      const bt = beautyOk ? beautyTrack(raw, paramsOf(lookRef.current)) : null;
+      // The background effect is set up again on the new camera.
+      if (bgRef.current) { await cam.stopProcessor().catch(() => undefined); bgRef.current = null; }
+      await cam.replaceTrack(bt?.track ?? raw, true);
+      beautyRef.current?.stop();
+      rawRef.current?.stop();
+      beautyRef.current = bt; rawRef.current = raw; setRawTrack(raw);
+      await applyBackground(lookRef.current.background, false);
+      const s = raw.getSettings();
+      const orientation = s.width && s.height && s.height > s.width ? "portrait" : "landscape";
+      if (orientation !== orientationRef.current) {
+        orientationRef.current = orientation;
+        const r = await partnerApi.live.act(live.id, "video-on", { kind: "video", orientation });
+        if (r.ok) onLive(r.data.live);
+      }
+      toast("Camera changed.", "success");
+    } catch {
+      toast("Could not switch to that camera. Check it is not used by another app.", "error");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function chooseMic(id: string) {
+    const next = { ...devRef.current, mic: id || null };
+    devRef.current = next; setDev(next); saveDevices(next);
+    const room = roomRef.current;
+    if (!room || state !== "on") return;
+    const ok = await room.switchActiveDevice("audioinput", id || "default").catch(() => false);
+    toast(ok ? "Microphone changed." : "Could not switch to that microphone.", ok ? "success" : "error");
+  }
 
   function updateLook(next: Look) {
     lookRef.current = next;
@@ -618,7 +701,7 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
       roomRef.current = room;
       let orientation: "portrait" | "landscape" = "landscape";
       if (m === "video") {
-        const raw = (await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } })).getVideoTracks()[0];
+        const raw = await openCamera(devRef.current.cam);
         // The viewers' picture follows the camera: a phone held upright gives a portrait stream.
         const set = raw.getSettings();
         if (set.width && set.height && set.height > set.width) orientation = "portrait";
@@ -626,13 +709,22 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
         const bt = beautyOk ? beautyTrack(raw, paramsOf(lookRef.current)) : null;
         beautyRef.current = bt;
         rawRef.current = raw;
+        setRawTrack(raw);
         const cam = new LocalVideoTrack(bt?.track ?? raw, undefined, true);
         camRef.current = cam;
         await room.localParticipant.publishTrack(cam, { source: Track.Source.Camera, name: "camera" });
         if (videoRef.current) cam.attach(videoRef.current);
         await applyBackground(lookRef.current.background, false);
       }
-      await room.localParticipant.setMicrophoneEnabled(true);
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true, devRef.current.mic ? { deviceId: devRef.current.mic } : undefined);
+      } catch (e) {
+        // The saved mic is gone: use the default one.
+        if (!devRef.current.mic || (e instanceof Error && /NotAllowed|Permission/i.test(e.name))) throw e;
+        await room.localParticipant.setMicrophoneEnabled(true);
+      }
+      orientationRef.current = orientation;
+      void refreshDevices();
       const on = await partnerApi.live.act(live.id, "video-on", { kind: m, orientation });
       if (!on.ok) { toast(on.message, "error"); await room.disconnect(); setState("off"); return; }
       onLive(on.data.live);
@@ -689,6 +781,7 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
           <AdminButton onClick={() => void start("video")}><Video size={15} /> Turn on camera</AdminButton>
           {v?.audioOnlyAllowed && <AdminButton variant="outline" onClick={() => void start("audio")}><Mic size={15} /> Audio only</AdminButton>}
         </div>
+        <DevicePicker devices={devices} value={dev} busy={false} audioOnly={false} onCamera={(id) => void chooseCamera(id)} onMic={(id) => void chooseMic(id)} />
       </Card>
     );
   }
@@ -706,8 +799,38 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
               : "Off. Viewers see your photo."}
           </div>
         )}
+        {state === "on" && mode === "video" && coachOn && !coach.unavailable && (
+          <>
+            {coach.pct !== null && (
+              <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                style={{ background: coach.pct >= 70 ? "rgba(35,132,90,0.85)" : coach.pct >= 45 ? "rgba(185,131,26,0.9)" : "rgba(190,40,70,0.85)" }}
+                title="Eye contact in the last minute">
+                <Eye size={11} /> {coach.pct}%
+              </span>
+            )}
+            {coach.noFace && <span className="absolute inset-x-2 bottom-2 rounded-md bg-black/70 px-2 py-1 text-center text-[11px] text-white">We cannot see your face clearly. Face the light and the camera.</span>}
+          </>
+        )}
       </div>
+      {/* Gentle reminder at the top of the screen, right under the camera, where the eyes should go. */}
+      {state === "on" && mode === "video" && coachOn && coach.nudge && (
+        <div className="pointer-events-none fixed inset-x-0 top-24 z-[71] flex justify-center px-3" role="status" aria-live="polite">
+          <div className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-xl" style={{ background: "rgba(84,27,145,0.92)" }}>
+            <Eye size={16} /> Look at the camera, viewers feel you are talking to them
+          </div>
+        </div>
+      )}
+      {state === "on" && mode === "video" && (
+        <label className="flex items-center gap-2 text-[11px]" style={{ color: "var(--a-muted)" }}>
+          <input type="checkbox" checked={coachOn} onChange={(e) => { setCoachOn(e.target.checked); saveCoachOn(e.target.checked); }} />
+          Eye-contact coach (score and gentle reminders, only you see them)
+          {coach.unavailable && <span style={{ color: "var(--a-faint)" }}>· not available in this browser</span>}
+        </label>
+      )}
       {state === "on" && v && v.state !== "off" && <p className="text-xs" style={{ color: v.state === "retrying" ? "var(--a-danger, #b91c1c)" : "var(--a-muted)" }} role="status">{VIDEO_STATE[v.state]}</p>}
+      {state === "on" && (
+        <DevicePicker devices={devices} value={dev} busy={switching} audioOnly={mode === "audio"} onCamera={(id) => void chooseCamera(id)} onMic={(id) => void chooseMic(id)} />
+      )}
       {state === "on" && mode === "video" && (
         <LookControls look={look} beautyOk={beautyOk} bgOk={bgOk} bgBusy={bgBusy}
           onLook={updateLook}
@@ -729,6 +852,83 @@ function CameraCard({ live, onLive }: { live: LiveView; onLive: (l: LiveView) =>
         {v && v.minutes > 0 ? ` Sent to viewers so far: ${v.minutes} min.` : ""}
       </p>
     </Card>
+  );
+}
+
+/**
+ * Camera mode: the question being answered and the newest comments in a slim
+ * strip at the very top of the screen, right under the laptop camera. Reading
+ * there keeps the eyes close to the lens, so viewers feel looked at (like a
+ * teleprompter). Large text, a few lines only, never blocks a click below it.
+ */
+function CameraStrip({ answering, feed, onClose }: { answering: LiveView["answering"]; feed: LiveEvent[]; onClose: () => void }) {
+  const recent = feed.filter((e) => e.by === "customer" && (e.kind === "comment" || e.kind === "superchat" || e.kind === "gift")).slice(-3);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-1 z-[70] flex justify-center px-3" role="region" aria-label="Camera mode: comments near the camera">
+      <div className="pointer-events-auto w-[min(720px,96vw)] rounded-2xl px-4 py-2.5 text-white shadow-2xl" style={{ background: "rgba(18,6,31,0.88)", backdropFilter: "blur(6px)" }}>
+        <div className="mb-1 flex items-center gap-2 text-[11px] uppercase tracking-wider text-white/60">
+          <span className="h-1.5 w-1.5 rounded-full bg-rose-400" /> Look here · camera is just above
+          <button type="button" onClick={onClose} className="pointer-events-auto ml-auto rounded p-1 text-white/70 hover:bg-white/10" aria-label="Turn off camera mode"><X size={14} /></button>
+        </div>
+        {answering && (
+          <p className="mb-1 line-clamp-2 text-base font-semibold" style={{ color: "#F2D18A" }}>
+            Answering {answering.name}: <span className="font-normal text-white">{answering.question}</span>
+          </p>
+        )}
+        {recent.length === 0 && !answering ? (
+          <p className="text-sm text-white/60">New comments show here, close to your camera.</p>
+        ) : (
+          <ul className="space-y-0.5">
+            {recent.map((e) => (
+              <li key={e.seq} className="truncate text-[15px] leading-snug">
+                <b style={{ color: e.kind === "comment" ? "#FFFFFF" : "#F2D18A" }}>{e.name}</b>{" "}
+                {e.kind === "gift" ? <span className="text-white/80">sent {e.gift?.emoji} {e.gift?.name}</span> : <span className="text-white/90">{e.text}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Camera and microphone pickers, with the eye-contact tip. */
+function DevicePicker({ devices, value, busy, audioOnly, onCamera, onMic }: {
+  devices: { cams: MediaDeviceInfo[]; mics: MediaDeviceInfo[] }; value: DeviceChoice; busy: boolean; audioOnly: boolean;
+  onCamera: (id: string) => void; onMic: (id: string) => void;
+}) {
+  const name = (d: MediaDeviceInfo, i: number, kind: string) => d.label || `${kind} ${i + 1}`;
+  const aiCam = devices.cams.find((d) => isEyeContactCamera(d.label));
+  const usingAi = !!aiCam && value.cam === aiCam.deviceId;
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {!audioOnly && (
+          <label className="grid gap-1 text-[11px]" style={{ color: "var(--a-muted)" }}>Camera
+            <AdminSelect value={value.cam ?? ""} disabled={busy} onChange={(e) => onCamera(e.target.value)} aria-label="Camera">
+              <option value="">Default camera</option>
+              {devices.cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{name(d, i, "Camera")}{isEyeContactCamera(d.label) ? " (AI)" : ""}</option>)}
+            </AdminSelect>
+          </label>
+        )}
+        <label className="grid gap-1 text-[11px]" style={{ color: "var(--a-muted)" }}>Microphone
+          <AdminSelect value={value.mic ?? ""} onChange={(e) => onMic(e.target.value)} aria-label="Microphone">
+            <option value="">Default microphone</option>
+            {devices.mics.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{name(d, i, "Microphone")}</option>)}
+          </AdminSelect>
+        </label>
+      </div>
+      {!audioOnly && (
+        <p className="flex items-start gap-1.5 text-[11px]" style={{ color: "var(--a-faint)" }}>
+          <Eye size={12} className="mt-0.5 shrink-0" />
+          {aiCam && !usingAi
+            ? <>Your computer has an AI camera ({aiCam.label}). Choose it above and turn on Eye Contact in its app, so you look at viewers even while reading.</>
+            : usingAi
+              ? <>AI camera in use. Keep Eye Contact on in its app.</>
+              : <>Tip: viewers feel you look at them when you look at the camera. Turn on Camera mode to read comments right under the camera. On Windows laptops with Studio Effects, turn on Eye contact in Settings, Cameras.</>}
+        </p>
+      )}
+    </div>
   );
 }
 

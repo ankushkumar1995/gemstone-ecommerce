@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useState } from "react";
-import { Gift, IndianRupee, MessageSquare, Mic, RefreshCw, UserPlus, Users } from "lucide-react";
+import { Eye, Gift, IndianRupee, MessageSquare, Mic, RefreshCw, UserPlus, Users } from "lucide-react";
 import { AdminButton, Badge, Card, StatsSkeleton, useAdminToast, useOnMount } from "@/app/admin/_components";
 import { partnerApi, type LiveReport } from "@/lib/astrologer-api";
 
@@ -66,6 +66,15 @@ export function LiveReportCard({ liveId, onReady }: { liveId: string; onReady?: 
           <Big icon={UserPlus} k="New followers" v={`+${r.followers.gained}`} sub={`${r.followers.fromLive} from the live screen · ${r.followers.total} total`} />
           <Big icon={MessageSquare} k="Chats from this live" v={String(r.chats.started)} sub={`${r.chats.joinedLine} joined your line · ${r.chats.minutes} min`} />
         </div>
+        {r.eyeContact && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm" style={{ borderColor: "var(--a-border)" }}>
+            <Eye size={16} style={{ color: "var(--a-gold)" }} />
+            <span style={{ color: "var(--a-fg)" }}>Eye contact <b>{r.eyeContact.pct}%</b> of the time</span>
+            <span className="text-xs" style={{ color: "var(--a-muted)" }}>
+              {r.eyeContact.pct >= 70 ? "Great. Viewers feel you are talking to them." : r.eyeContact.pct >= 45 ? "Good. Look at the camera a little more while you answer." : "Try Camera mode next time: read comments near the camera, and look into it while you answer."}
+            </span>
+          </div>
+        )}
       </Card>
 
       <Card className="p-5">

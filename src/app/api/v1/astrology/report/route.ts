@@ -12,7 +12,7 @@ import type { NextRequest } from "next/server";
 import { handle, jsonOk, jsonError } from "@/core/http";
 import { AppErrors } from "@/core/errors";
 import { resolveBirth } from "@/lib/astrology/birth";
-import { computeKundli, rashiOf, lahiriAyanamsa } from "@/lib/astrology/vedic";
+import { computeKundli, geocentricTropical, rashiOf, lahiriAyanamsa } from "@/lib/astrology/vedic";
 import {
   PLANET_GEMS,
   gemForRashi,
@@ -24,14 +24,14 @@ import {
 import { checkManglik, checkKaalSarp, checkSadeSati, checkPitraDosh } from "@/lib/astrology/doshas";
 import { productService } from "@/modules/products";
 import type { Product } from "@/types";
-import { Body, EclipticLongitude, MakeTime } from "astronomy-engine";
+import { Body } from "astronomy-engine";
 
 export const dynamic = "force-dynamic";
 
 /** Current sidereal rashi index of Saturn (for Sade Sati). */
 function currentSaturnRashi(): number {
   const now = new Date();
-  const tropical = EclipticLongitude(Body.Saturn, MakeTime(now));
+  const tropical = geocentricTropical(Body.Saturn, now);
   const sidereal = ((tropical - lahiriAyanamsa(now)) % 360 + 360) % 360;
   return rashiOf(sidereal).rashiIndex;
 }

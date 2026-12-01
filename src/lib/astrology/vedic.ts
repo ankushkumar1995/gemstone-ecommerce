@@ -18,7 +18,8 @@
 
 import {
   Body,
-  EclipticLongitude,
+  Ecliptic,
+  GeoVector,
   MakeTime,
   SiderealTime,
   SunPosition,
@@ -163,14 +164,20 @@ const BODY_MAP: Array<{ name: PlanetName; body: Body }> = [
 ];
 
 /**
- * Geocentric apparent tropical ecliptic longitude for a body. The Sun and Moon
- * need dedicated helpers (EclipticLongitude is heliocentric and undefined for
- * the Sun); the other planets use EclipticLongitude directly.
+ * Geocentric apparent tropical ecliptic longitude for a body (as seen from
+ * Earth, of date, with aberration): what astrology uses. Note that
+ * astronomy-engine's EclipticLongitude() is HELIOCENTRIC and must not be used
+ * for planets (it put Mars off by up to ~40° and never showed retrogression).
  */
 function tropicalLongitude(body: Body, time: AstroTime): number {
   if (body === Body.Sun) return SunPosition(time).elon;
   if (body === Body.Moon) return EclipticGeoMoon(time).lon;
-  return EclipticLongitude(body, time);
+  return Ecliptic(GeoVector(body, time, true)).elon;
+}
+
+/** Geocentric tropical longitude of a body at a moment (for other modules). */
+export function geocentricTropical(body: Body, date: Date): number {
+  return tropicalLongitude(body, MakeTime(date));
 }
 
 /** True geocentric apparent retrograde test via longitude delta over 1 hour. */
@@ -178,8 +185,8 @@ function isRetrograde(body: Body, date: Date): boolean {
   if (body === Body.Sun || body === Body.Moon) return false;
   const t0 = MakeTime(date);
   const t1 = MakeTime(new Date(date.getTime() + 3600_000));
-  const l0 = EclipticLongitude(body, t0);
-  const l1 = EclipticLongitude(body, t1);
+  const l0 = tropicalLongitude(body, t0);
+  const l1 = tropicalLongitude(body, t1);
   let d = l1 - l0;
   if (d > 180) d -= 360;
   if (d < -180) d += 360;
@@ -224,6 +231,20 @@ function ascendantTropical(date: Date, lat: number, lon: number): number {
   );
   asc = (asc * 180) / Math.PI;
   return norm360(asc);
+}
+
+/**
+ * Sidereal longitudes (Lahiri) of the nine grahas at one moment. Lighter than
+ * computeKundli (no ascendant, no retrograde check): used for transits.
+ */
+export function siderealPositions(date: Date): Record<PlanetName, number> {
+  const ayan = ayanamsaDeg(date);
+  const time = MakeTime(date);
+  const out = {} as Record<PlanetName, number>;
+  for (const { name, body } of BODY_MAP) out[name] = siderealLongitude(tropicalLongitude(body, time), ayan);
+  out.Rahu = siderealLongitude(meanRahuTropical(date), ayan);
+  out.Ketu = norm360(out.Rahu + 180);
+  return out;
 }
 
 /**

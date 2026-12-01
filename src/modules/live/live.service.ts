@@ -1330,6 +1330,24 @@ export const liveService = {
     return ok(await view(await reconcileVideo(done, vs), "astrologer"));
   },
 
+  /**
+   * Eye-contact coach totals from the panel, sent as small additions about once a
+   * minute. Capped per call so a buggy or edited client cannot skew the report.
+   */
+  async coach(astrologerId: string, id: string, body: Record<string, unknown>): Promise<Result<{ ok: true }>> {
+    const s = await get(id);
+    if (!s || s.astrologerId !== astrologerId) return fail(AppErrors.notFound("Live not found"));
+    if (!s.startedAt) return ok({ ok: true });
+    const int = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(180, Math.floor(v))) : 0);
+    const seen = int(body.seen);
+    const looking = Math.min(seen, int(body.looking));
+    if (!seen) return ok({ ok: true });
+    const { LiveSessionModel } = await M();
+    // Presence-like data: no version bump (would wake every viewer's long-poll).
+    await LiveSessionModel.updateOne({ _id: id }, { $inc: { eyeSeenSec: seen, eyeLookSec: looking } });
+    return ok({ ok: true });
+  },
+
   /** Camera and mic off: stop the recorder; viewers see the photo again. */
   async videoOff(astrologerId: string, id: string): Promise<Result<LiveView>> {
     const s = await get(id);

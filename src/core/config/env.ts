@@ -68,6 +68,9 @@ const schema = z.object({
   LIVEKIT_URL: z.string().url().optional(),
   LIVEKIT_API_KEY: z.string().optional(),
   LIVEKIT_API_SECRET: z.string().optional(),
+  // Google Gemini (AI features: palm reading). Server-only. Unset = AI features off.
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
   // Optional own storage for live HLS (e.g. Cloudflare R2: no download fees).
   // Set all of BUCKET + ENDPOINT + PUBLIC_URL + the LIVE_S3 keys to use it;
   // otherwise segments go to the main S3 bucket.
@@ -123,6 +126,8 @@ const parsed = schema.safeParse({
   LIVEKIT_URL: process.env.LIVEKIT_URL || undefined,
   LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY || undefined,
   LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET || undefined,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+  GEMINI_MODEL: process.env.GEMINI_MODEL || undefined,
   LIVE_S3_BUCKET: process.env.LIVE_S3_BUCKET || undefined,
   LIVE_S3_ENDPOINT: process.env.LIVE_S3_ENDPOINT || undefined,
   LIVE_S3_REGION: process.env.LIVE_S3_REGION || undefined,

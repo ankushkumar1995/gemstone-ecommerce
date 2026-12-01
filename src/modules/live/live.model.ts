@@ -62,6 +62,9 @@ const LiveSchema = new Schema(
     chatLeads: { type: Number, default: 0 },
     /** Seconds the HLS recorder ran (LiveKit bills these minutes). */
     videoSeconds: { type: Number, default: 0 },
+    /** Eye-contact coach (astrologer's browser): seconds the face was seen, and of those, looking at the camera. */
+    eyeSeenSec: { type: Number, default: 0 },
+    eyeLookSec: { type: Number, default: 0 },
     /** Watching count about once a minute while live (the report graph). */
     viewerSamples: { type: [{ _id: false, at: String, n: Number }], default: [] },
     lastSampleAt: { type: String, default: null },

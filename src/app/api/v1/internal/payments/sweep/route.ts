@@ -38,14 +38,17 @@ export async function POST(request: NextRequest) {
   // Push: send what is due, check receipts, and watch order / booking statuses.
   const { pushService } = await import("@/modules/push");
   const push = await pushService.sweep().catch(() => null);
+  // Gochar alerts (Shani, Guru, Rahu... changing house) a few days ahead; at most hourly.
+  const { gocharService } = await import("@/modules/gochar");
+  const gochar = await gocharService.sweep().catch(() => null);
   // Lives (and their billed video recorders) do not need Razorpay.
   const lives = await sweepLives().catch(() => ({ checked: -1 }));
-  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives });
+  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives, gochar });
   const pooja = await poojaPaymentService.sweepExpiredHolds(fetchOrderPayments);
   const orders = await sweepExpiredOrderHolds(fetchOrderPayments);
   const consultations = await sweepConsultations().catch(() => ({ checked: -1 }));
   const ledger = await earningsService.reconcile().catch(() => null);
   const weeklyPayouts = await earningsService.runWeekly(false).catch(() => null);
   const referrals = await referralService.sweep().catch(() => null);
-  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push });
+  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push, gochar });
 }

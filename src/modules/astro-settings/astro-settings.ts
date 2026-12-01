@@ -99,8 +99,16 @@ export interface PalmSettings {
   enabled: boolean;
   /** Readings per person per day (each costs an AI call). */
   dailyLimit: number;
+  /** Draw the lines, mounts and marks on the customer's photo (needs the marking model). */
+  marks: boolean;
+  /** AI model that finds the lines on the photo (spatial). */
+  markModel: string;
+  /** AI model that writes the reading. */
+  readModel: string;
+  /** Used when the reading model is busy or down. */
+  fallbackModel: string;
 }
-export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3 };
+export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash", fallbackModel: "gemini-3.5-flash-lite" };
 export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
 export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro";
 export interface PushSettings {
@@ -421,6 +429,10 @@ export const astroSettingsSchema = z.object({
   palm: z.object({
     enabled: z.boolean(),
     dailyLimit: z.number().int().min(1).max(50),
+    marks: z.boolean().default(true),
+    markModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_PALM.markModel),
+    readModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_PALM.readModel),
+    fallbackModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_PALM.fallbackModel),
   }),
 }).partial().refine((v) => v.minRate === undefined || v.maxRate === undefined || v.minRate <= v.maxRate, { message: "minRate must be ≤ maxRate" });
 

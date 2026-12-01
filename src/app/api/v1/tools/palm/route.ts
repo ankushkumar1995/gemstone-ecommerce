@@ -1,7 +1,7 @@
 /**
  * /api/v1/tools/palm  (signed-in customer)
  *   GET  → { enabled, dailyLimit, usedToday }
- *   POST { image: base64 (jpg/png/webp, ≤ 3.2 MB), hand, dominant } → { reading, usedToday, dailyLimit }
+ *   POST { image: base64 (jpg/png/webp, ≤ 3.2 MB), hand, dominant, lang? } → { version: 2, reading, marks, usedToday, dailyLimit }
  * The photo is sent to the AI once and is never stored.
  */
 import type { NextRequest } from "next/server";
@@ -13,9 +13,10 @@ import { requireCustomer } from "@/modules/customer-auth";
 import { palmService } from "@/modules/palm";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// Two AI steps (mark, then read; a backup model if one is busy): allow up to 3 minutes.
+export const maxDuration = 180;
 
-const body = z.object({ image: z.string().min(1000).max(4_400_000), hand: z.enum(["left", "right"]), dominant: z.enum(["left", "right"]) });
+const body = z.object({ image: z.string().min(1000).max(4_400_000), hand: z.enum(["left", "right"]), dominant: z.enum(["left", "right"]), lang: z.enum(["en", "hi", "hinglish"]).optional() });
 
 export async function GET() {
   const g = await requireCustomer();

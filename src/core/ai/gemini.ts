@@ -24,9 +24,9 @@ export interface GeminiImage { mimeType: string; base64: string }
  * One request with an optional image; returns the model's text (JSON when
  * `json` is true). Times out after `timeoutMs`; 429 and 5xx are retryable.
  */
-export async function geminiGenerate(opts: { system: string; prompt: string; image?: GeminiImage; json?: boolean; temperature?: number; timeoutMs?: number; maxOutputTokens?: number }): Promise<string> {
+export async function geminiGenerate(opts: { system: string; prompt: string; image?: GeminiImage; json?: boolean; temperature?: number; timeoutMs?: number; maxOutputTokens?: number; /** Override GEMINI_MODEL for this call. */ model?: string; /** Thinking tokens (models that think). 0 = off. */ thinkingBudget?: number }): Promise<string> {
   if (!env.GEMINI_API_KEY) throw new GeminiError("AI is not set up", 503, false);
-  const model = env.GEMINI_MODEL || DEFAULT_MODEL;
+  const model = opts.model || env.GEMINI_MODEL || DEFAULT_MODEL;
   const parts: Record<string, unknown>[] = [];
   if (opts.image) parts.push({ inline_data: { mime_type: opts.image.mimeType, data: opts.image.base64 } });
   parts.push({ text: opts.prompt });
@@ -37,6 +37,7 @@ export async function geminiGenerate(opts: { system: string; prompt: string; ima
       temperature: opts.temperature ?? 0.4,
       maxOutputTokens: opts.maxOutputTokens ?? 2048,
       ...(opts.json ? { responseMimeType: "application/json" } : {}),
+      ...(opts.thinkingBudget !== undefined ? { thinkingConfig: { thinkingBudget: opts.thinkingBudget } } : {}),
     },
   };
   const ctrl = new AbortController();
@@ -56,7 +57,7 @@ export async function geminiGenerate(opts: { system: string; prompt: string; ima
   }
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
-    throw new GeminiError(`AI error ${res.status}: ${txt.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
+    throw new GeminiError(`AI error ${res.status} (${model}): ${txt.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
   }
   const j = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string } };
   if (j.promptFeedback?.blockReason) throw new GeminiError(`AI refused: ${j.promptFeedback.blockReason}`, 422, false);

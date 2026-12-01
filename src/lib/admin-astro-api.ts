@@ -16,6 +16,8 @@ import type { LiveEvent, LiveQueueItem, LiveSession } from "@/modules/live/live.
 import type { EarningsBalance, LedgerEntry, Payout } from "@/modules/earnings/earnings.types";
 import type { RemedyRules, RemedySale, RemedyStats } from "@/modules/remedies/remedy.types";
 import type { PushRowView } from "@/modules/push/push.types";
+import type { AskAdminRow, AskAdminStats } from "@/modules/ask/ask.admin";
+import type { AskSettings } from "@/modules/ask/ask.settings";
 import type {
   AgreementAcceptance, AgreementExtension, AgreementGateInfo, AgreementListItem, AgreementVersion, SignatureRow, SignedCopy,
 } from "@/modules/agreements/agreement.types";
@@ -207,3 +209,14 @@ export const devotionalAdminApi = {
 export type { RemedyRules, RemedySale, RemedyStats };
 export type AdminPushStats = { devices: { active: number; customers: number; disabled: number }; last24h: Record<string, number>; reasons: Record<string, number>; rows: PushRowView[]; nextBefore: string | null; expoTokenSet: boolean };
 export type { PushRowView };
+
+/* ---------- Ask AstroUnkle ---------- */
+export type { AskAdminRow, AskAdminStats, AskSettings };
+export const askAdminApi = {
+  list: (f: { status?: string; topic?: string; reported?: boolean; customerId?: string; before?: string } = {}) =>
+    request<{ stats: AskAdminStats | null; rows: AskAdminRow[]; nextBefore: string | null }>(`/api/v1/admin/ask?${qs({ status: f.status, topic: f.topic, customerId: f.customerId, before: f.before, reported: f.reported ? "1" : undefined })}`),
+  settings: () => request<{ settings: AskSettings; defaults: AskSettings; aiConfigured: boolean }>("/api/v1/admin/ask/settings"),
+  saveSettings: (s: Partial<AskSettings>) => request<AskSettings>("/api/v1/admin/ask/settings", json("PATCH", s)),
+  review: (id: string, status: "ok" | "bad", note: string) => request<AskAdminRow>(`/api/v1/admin/ask/${encodeURIComponent(id)}`, json("PATCH", { status, note })),
+  remove: (id: string) => request<{ ok: true }>(`/api/v1/admin/ask/${encodeURIComponent(id)}`, json("DELETE")),
+};

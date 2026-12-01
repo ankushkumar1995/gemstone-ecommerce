@@ -102,6 +102,7 @@ const groups: NavGroup[] = [
       { label: "Astrologers", href: "/admin/astrologers", icon: Sparkles },
       { label: "Consultations", href: "/admin/consultations", icon: MessageSquare },
       { label: "Live Sessions", href: "/admin/live", icon: Activity },
+      { label: "Ask AstroUnkle", href: "/admin/ask", icon: Sparkles },
       { label: "Partner Agreements", href: "/admin/astrologers/agreements", icon: FileSignature },
       { label: "Announcements", href: "/admin/astrologers/announcements", icon: Megaphone },
       { label: "Program Settings", href: "/admin/astrologers/settings", icon: Settings },

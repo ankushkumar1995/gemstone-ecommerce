@@ -218,8 +218,8 @@ export function AstroSettingsForm() {
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Num label="Readings per person per day" hint="Each reading is two AI calls (about ₹1-2)" value={s.palm.dailyLimit} onChange={(n) => set("palm", { ...s.palm, dailyLimit: n })} />
-          <Field label="Reading model" hint="Writes the reading"><AdminInput value={s.palm.readModel} onChange={(e) => set("palm", { ...s.palm, readModel: e.target.value.trim() })} placeholder="gemini-3.5-flash" /></Field>
-          <Field label="Backup model" hint="Used when the reading model is busy"><AdminInput value={s.palm.fallbackModel} onChange={(e) => set("palm", { ...s.palm, fallbackModel: e.target.value.trim() })} placeholder="gemini-3.5-flash-lite" /></Field>
+          <Field label="Reading model" hint="Writes the reading"><AdminInput value={s.palm.readModel} onChange={(e) => set("palm", { ...s.palm, readModel: e.target.value.trim() })} placeholder="gemini-3.5-flash-lite" /></Field>
+          <Field label="Backup model" hint="Used when the reading model is busy"><AdminInput value={s.palm.fallbackModel} onChange={(e) => set("palm", { ...s.palm, fallbackModel: e.target.value.trim() })} placeholder="gemini-flash-latest" /></Field>
           <Field label="Marking model" hint="Finds the lines on the photo"><AdminInput value={s.palm.markModel} onChange={(e) => set("palm", { ...s.palm, markModel: e.target.value.trim() })} placeholder="gemini-robotics-er-2-preview" /></Field>
         </div>
         <div className="flex flex-wrap gap-6">

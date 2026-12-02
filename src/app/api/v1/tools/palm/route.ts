@@ -1,23 +1,21 @@
 /**
  * /api/v1/tools/palm  (signed-in customer)
  *   GET  → { enabled, dailyLimit, usedToday }
- *   POST { image: base64 (jpg/png/webp, ≤ 3.2 MB), hand, dominant, lang? } → { version: 2, reading, marks, usedToday, dailyLimit }
- * The photo is sent to the AI once and is never stored.
+ *   POST { image: base64 (jpg/png/webp, ≤ 3.2 MB), hand, dominant, lang? } → { job }
+ *        Answers at once; the reading is made in the background (see /palm/jobs/:id).
+ * The photo is sent to the AI and is never stored.
  */
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { jsonError, jsonOk } from "@/core/http";
 import { AppErrors } from "@/core/errors";
 import { rateLimit } from "@/core/rate-limit";
 import { requireCustomer } from "@/modules/customer-auth";
 import { palmService } from "@/modules/palm";
-
 export const dynamic = "force-dynamic";
-// Two AI steps (mark, then read; a backup model if one is busy): allow up to 3 minutes.
+// The background work (mark, then four parts with backups) runs inside this request's time.
 export const maxDuration = 180;
-
 const body = z.object({ image: z.string().min(1000).max(4_400_000), hand: z.enum(["left", "right"]), dominant: z.enum(["left", "right"]), lang: z.enum(["en", "hi", "hinglish"]).optional() });
-
 export async function GET() {
   const g = await requireCustomer();
   if (!g.ok) return jsonError(g.error);
@@ -25,7 +23,6 @@ export async function GET() {
   out.headers.set("Cache-Control", "private, no-store");
   return out;
 }
-
 export async function POST(request: NextRequest) {
   const g = await requireCustomer();
   if (!g.ok) return jsonError(g.error);
@@ -33,9 +30,10 @@ export async function POST(request: NextRequest) {
   if (!rateLimit(`palm:${g.value.customerId}`, { limit: 6, windowSeconds: 600 }).allowed) return jsonError(AppErrors.rateLimited("Too many tries. Please wait a few minutes."));
   const p = body.safeParse(await request.json().catch(() => null));
   if (!p.success) return jsonError(AppErrors.validation("Please choose a photo of your palm.", { reason: "BAD_IMAGE" }));
-  const r = await palmService.read(g.value.customerId, p.data);
+  const r = await palmService.start(g.value.customerId, p.data);
   if (!r.ok) return jsonError(r.error);
-  const out = jsonOk(r.value);
+  if (r.value.work) after(r.value.work);
+  const out = jsonOk({ job: r.value.job });
   out.headers.set("Cache-Control", "private, no-store");
   return out;
 }

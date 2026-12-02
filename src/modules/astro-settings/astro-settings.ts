@@ -108,7 +108,7 @@ export interface PalmSettings {
   /** Used when the reading model is busy or down. */
   fallbackModel: string;
 }
-export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash", fallbackModel: "gemini-3.5-flash-lite" };
+export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
 export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
 export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro";
 export interface PushSettings {

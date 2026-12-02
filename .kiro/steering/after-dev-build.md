@@ -53,6 +53,7 @@ The AstroUnkle app (`d:\PrepMasterProject\astrounkle-app`, Expo SDK 58) runs in 
   - Optional, before launch: Cloudflare R2 for HLS (no download fees) via `LIVE_S3_BUCKET`, `LIVE_S3_ENDPOINT`, `LIVE_S3_REGION=auto`, `LIVE_PUBLIC_URL`, `LIVE_S3_ACCESS_KEY_ID`, `LIVE_S3_SECRET_ACCESS_KEY`.
   - S3 lifecycle rule on `live/` (delete after 30 days). CORS only if the website plays HLS later.
   - Viewers play it with `expo-video`, which works in Expo Go.
+- **Ask AstroUnkle** (AI question from the customer's chart): CODE DONE. Backend `src/modules/ask`, admin `/admin/ask` (all rules), app `components/ask/AskScreen.tsx` (also the AI tab; `/ai-chat` and `/ai-analysis/*` redirect to it). Needs `GEMINI_API_KEY` on both Vercel projects. Test on a phone: free question, refused topic, report, astrologer tap prefills the chat. Website version not built yet.
 - **Load for big lives**: long-poll does a DB read about every second per viewer. Add Redis or another shared cache before lives with hundreds of viewers.
 - **"Report live"** for viewers, with an admin review list.
 - **Remedy commission and part returns**: commission is reversed on a full cancel or refund of an order, and lowered on a part refund of a pooja booking. A part return of one shop item does not lower it yet, because the Returns module is still mock-only. Fix this when Returns moves to Mongo.

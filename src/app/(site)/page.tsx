@@ -5,7 +5,6 @@ import { FreeTools } from "@/components/sections/free-tools";
 import { PopularTools } from "@/components/sections/popular-tools";
 import { Astrologers } from "@/components/sections/astrologers";
 import { AskAstrologerCta } from "@/components/sections/ask-astrologer-cta";
-import { ConsultationPricing } from "@/components/sections/consultation-pricing";
 import { FreeConsultation } from "@/components/sections/free-consultation";
 import { Testimonials } from "@/components/sections/testimonials";
 import { BlogPreview } from "@/components/sections/blog-preview";
@@ -60,7 +59,6 @@ export default async function Home() {
       <PoojaPreview type="havan" poojas={havanData.poojas} categories={havanData.categories} />
       <AskAstrologerCta />
       <FreeTools />
-      <ConsultationPricing />
       <FreeConsultation />
       <Testimonials />
       <ConsultationBenefits />

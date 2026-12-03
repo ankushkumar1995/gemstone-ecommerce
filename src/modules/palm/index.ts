@@ -30,7 +30,7 @@ export type { PalmMarks } from "./palm.geometry";
 
 const MAX_BYTES = 3_200_000; // keeps the request under Vercel's 4.5 MB body limit
 const PROBLEMS = ["none", "not_palm", "blurry", "too_dark", "partial", "back_of_hand", "multiple_hands"] as const;
-const MARK_MS = 25_000;
+const MARK_MS = 20_000;
 const PART_MS = 40_000;
 const BACKUP_MS = 40_000;
 
@@ -62,7 +62,7 @@ const PARTS = {
       handType: opt(z.object({ type: z.enum(["earth", "air", "fire", "water", "unclear"]).catch("unclear"), why: s(500).catch(""), meaning: s(900) })),
     }),
     task: `YOUR PART: the overview.
-- First decide if the photo is one clear open palm. If not: isPalm=false, the right "problem", every other field null.
+- First check the photo strictly. isPalm=false with problem "multiple_hands" if MORE THAN ONE hand is visible, even partly or overlapping; "back_of_hand" if the nails or knuckles face the camera; "partial" if the palm is cut off; "blurry" or "too_dark" if the creases cannot be seen; "not_palm" for anything else. Then every other field null. Only one clear open palm gets isPalm=true.
 - "title": a personal headline of 6-12 words about who this person is (for example "A deep thinker with a self-made path"); never words like "palm reading" or "analysis".
 - "summary": 200-280 words to the person as "you", combining the strongest features into one picture of their nature, strengths and direction.
 - "uniqueFeatures": the 3 to 5 most distinctive things on this palm and what each says (40-80 words each).
@@ -199,28 +199,40 @@ async function mark(model: string, image: Img): Promise<MarkResult | null> {
   }
 }
 
-/** One part: main model, then the backup model if it is busy, slow or answers badly. */
+/**
+ * One part. Google often answers "busy" (503) or "slow down" (429) for a
+ * moment: each model is tried twice with a short wait, main model first,
+ * then the backup, all inside one time budget so a reading never hangs.
+ */
+const PART_BUDGET_MS = 70_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function part<K extends PartKey>(k: K, ctx: { lang: string; facts: string; image: Img; models: [string, string] }): Promise<{ data: Parts[K] | null; tries: string }> {
   const P = PARTS[k];
   const tries: string[] = [];
-  for (const [i, model] of ctx.models.entries()) {
-    if (i && model === ctx.models[0]) break;
+  const start = Date.now();
+  const plan = [...new Set(ctx.models)].flatMap((m) => [m, m]);
+  for (const [n, model] of plan.entries()) {
+    const left = PART_BUDGET_MS - (Date.now() - start);
+    if (left < 8_000) break;
     const t0 = Date.now();
     try {
       const text = await geminiGenerate({
         system: system(ctx.lang), prompt: `${ctx.facts}\n\n${P.task}\nJSON shape:\n${P.shape}`, image: ctx.image, json: true,
-        temperature: 0.6, maxOutputTokens: P.tokens, timeoutMs: i ? BACKUP_MS : PART_MS, model,
+        temperature: n % 2 ? 0.4 : 0.6, maxOutputTokens: P.tokens, timeoutMs: Math.min(n < 2 ? PART_MS : BACKUP_MS, left), model,
       });
       const p = P.schema.safeParse(repair(k, parseJson(text)));
       tries.push(`${model}:${p.success ? "ok" : "bad"}:${Date.now() - t0}`);
       if (p.success) return { data: p.data as Parts[K], tries: tries.join(" ") };
     } catch (e) {
-      tries.push(`${model}:${e instanceof GeminiError ? e.status : "err"}:${Date.now() - t0}`);
+      const status = e instanceof GeminiError ? e.status : 0;
+      tries.push(`${model}:${status || "err"}:${Date.now() - t0}`);
+      // A model id that does not exist or a bad request will not get better on retry.
+      if ((status === 404 || status === 400) && n % 2 === 0) { plan.splice(n + 1, 1); continue; }
+      if (status === 503 || status === 429) await sleep(1200 + Math.random() * 800);
     }
   }
   return { data: null, tries: tries.join(" ") };
 }
-
 const PROBLEM: Record<string, string> = {
   not_palm: "That does not look like a palm. Please take a photo of your open palm.",
   blurry: "The photo is blurry. Hold the phone steady and tap to focus on your palm.",
@@ -317,17 +329,31 @@ ${marked?.lines?.length ? `Lines found: ${marked.lines.filter(Boolean).map((l) =
       const models: [string, string] = [st.readModel, st.fallbackModel || st.readModel];
       const tries: Record<string, string> = {};
       let rejected = null as string | null;
-      await Promise.all(PART_KEYS.map(async (k) => {
+      const runPart = async (k: PartKey) => {
         const r = await part(k, { lang: x.lang, facts: factText, image: x.image, models });
         tries[k] = r.tries;
-        if (!r.data) return;
+        if (!r.data || rejected) return;
         // Without marks, the overview is also the photo check.
         if (k === "overview" && !marks) {
           const o = r.data as Parts["overview"];
-          if (o && (!o.isPalm || o.problem !== "none")) { rejected = o.problem === "none" ? "not_palm" : o.problem; return; }
+          if (o && (!o.isPalm || o.problem !== "none")) {
+            rejected = o.problem === "none" ? "not_palm" : o.problem;
+            // Tell the app now, without waiting for the other parts.
+            await set({ status: "rejected", parts: {}, error: { message: PROBLEM[rejected] ?? PROBLEM.not_palm, reason: "PHOTO", problem: rejected } });
+            return;
+          }
         }
         await set({ [`parts.${k}`]: r.data });
-      }));
+        done.add(k);
+      };
+      const done = new Set<PartKey>();
+      await Promise.all(PART_KEYS.map(runPart));
+      // Google was busy for the overview or the lines: one more round for what is missing, if time is left.
+      const missing = PART_KEYS.filter((k) => !done.has(k));
+      if (!rejected && missing.length && (missing.includes("overview") || missing.includes("lines")) && Date.now() - t0 < 85_000) {
+        await sleep(1500);
+        await Promise.all(missing.map(runPart));
+      }
       await log("info", "palm timings", { markMs: tMark, marked: !!marked, totalMs: Date.now() - t0, tries });
 
       if (rejected) {

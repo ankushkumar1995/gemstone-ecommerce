@@ -58,6 +58,7 @@ const ENTITY_ICON: Record<AuditEntity, LucideIcon> = {
   wallet: Boxes,
   payout: ShoppingCart,
   agreement: FileText,
+  dream: Sparkles,
 };
 
 function actionTone(a: AuditAction): "muted" | "gold" | "green" | "blue" | "rose" | "royal" {

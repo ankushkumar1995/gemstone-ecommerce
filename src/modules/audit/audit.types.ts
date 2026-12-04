@@ -26,7 +26,8 @@ export type AuditEntity =
   | "wallet"
   | "payout"
   | "pooja"
-  | "agreement";
+  | "agreement"
+  | "dream";
 
 export type AuditAction =
   | "create"

@@ -246,6 +246,20 @@ export function AstroSettingsForm() {
           <Toggle checked={s.palm.marks} onChange={(v) => set("palm", { ...s.palm, marks: v })} label="Draw the lines and mounts on the photo" />
         </div>
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Needs GEMINI_API_KEY on the server (use a paid-tier key so photos are not used for training). Photos are sent to the AI once and never stored; unclear photos do not count against the limit.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: "var(--a-border)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>AI face reading, Samudrik Shastra (app)</p>
+          <Toggle checked={s.face.enabled} onChange={(v) => set("face", { ...s.face, enabled: v })} label="Show face reading" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Readings per person per day" hint="Each reading is a few AI calls (about ₹1-2)" value={s.face.dailyLimit} onChange={(n) => set("face", { ...s.face, dailyLimit: n })} />
+          <Field label="Reading model" hint="Writes the reading"><AdminInput value={s.face.readModel} onChange={(e) => set("face", { ...s.face, readModel: e.target.value.trim() })} placeholder="gemini-3.5-flash-lite" /></Field>
+          <Field label="Backup model" hint="Used when the reading model is busy"><AdminInput value={s.face.fallbackModel} onChange={(e) => set("face", { ...s.face, fallbackModel: e.target.value.trim() })} placeholder="gemini-flash-latest" /></Field>
+          <Field label="Marking model" hint="Finds the face points on the photo"><AdminInput value={s.face.markModel} onChange={(e) => set("face", { ...s.face, markModel: e.target.value.trim() })} placeholder="gemini-robotics-er-2-preview" /></Field>
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Toggle checked={s.face.marks} onChange={(v) => set("face", { ...s.face, marks: v })} label="Measure the face and draw the zones and points on the photo" />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>The face photo is sent to the AI once and never stored; the customer agrees first. The reading never comments on looks, skin colour, weight, age, caste or health. Photos of children are refused.</p>
       </Card>
 
       <Card className="space-y-4 p-5">

@@ -21,6 +21,8 @@ import type { AskSettings } from "@/modules/ask/ask.settings";
 import type { RashifalAdminStats } from "@/modules/rashifal/rashifal.service";
 import type { RashifalSettings } from "@/modules/rashifal/rashifal.settings";
 import type { RashifalView } from "@/modules/rashifal/rashifal.types";
+import type { DreamSettings } from "@/modules/dreams/dream.settings";
+import type { DreamView } from "@/modules/dreams/dream.service";
 import type {
   AgreementAcceptance, AgreementExtension, AgreementGateInfo, AgreementListItem, AgreementVersion, SignatureRow, SignedCopy,
 } from "@/modules/agreements/agreement.types";
@@ -232,4 +234,17 @@ export const rashifalAdminApi = {
   preview: (f: { customerId?: string; phone?: string; lang?: "en" | "hi" | "hinglish" }) => request<RashifalView & { facts: string }>("/api/v1/admin/rashifal", json("POST", f)),
   settings: () => request<{ settings: RashifalSettings; defaults: RashifalSettings; aiConfigured: boolean }>("/api/v1/admin/rashifal/settings"),
   saveSettings: (s: Partial<RashifalSettings>) => request<RashifalSettings>("/api/v1/admin/rashifal/settings", json("PATCH", s)),
+};
+
+/* ---------- Dream meaning ---------- */
+export type DreamAdminRow = DreamView & { customerId: string; review: { status: "ok" | "bad"; note: string; by: string; at: string } | null; report: { reason: string; note: string; at: string } | null; ms: number };
+export type DreamAdminStats = { total: number; byStatus: Record<string, number>; byPhal: Record<string, number>; topSymbols: { key: string; n: number }[]; today: number; dailyCap: number; reportsOpen: number; avgMs: number; estCostPaise: number };
+export type { DreamSettings };
+export const dreamAdminApi = {
+  list: (f: { status?: string; reported?: boolean; before?: string } = {}) =>
+    request<{ stats: DreamAdminStats | null; rows: DreamAdminRow[]; nextBefore: string | null }>(`/api/v1/admin/dreams?${qs({ status: f.status, before: f.before, reported: f.reported ? "1" : undefined })}`),
+  review: (id: string, status: "ok" | "bad", note: string) => request<{ ok: true }>(`/api/v1/admin/dreams/${encodeURIComponent(id)}`, json("PATCH", { status, note })),
+  remove: (id: string) => request<{ ok: true }>(`/api/v1/admin/dreams/${encodeURIComponent(id)}`, json("DELETE")),
+  settings: () => request<{ settings: DreamSettings; defaults: DreamSettings; aiConfigured: boolean }>("/api/v1/admin/dreams/settings"),
+  saveSettings: (s: Partial<DreamSettings>) => request<DreamSettings>("/api/v1/admin/dreams/settings", json("PATCH", s)),
 };

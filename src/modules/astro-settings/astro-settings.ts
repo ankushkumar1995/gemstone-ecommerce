@@ -82,6 +82,8 @@ export interface AstroProgramSettings {
   push: PushSettings;
   /** AI palm reading (photo of the palm). */
   palm: PalmSettings;
+  /** AI face reading (Samudrik Shastra, photo of the face). Same shape as palm. */
+  face: PalmSettings;
   /** Paid voice and video consultation calls (LiveKit). */
   calls: CallSettings;
   /** Life expectancy (longevity) calculator in the app and on the website. */
@@ -129,6 +131,7 @@ export interface CallSettings {
 }
 export const DEFAULT_CALLS: CallSettings = { voice: true, video: true, ringSec: 45, joinSec: 60, reconnectSec: 60, record: true, recordDays: 30, freeOffer: false };
 export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
+export const DEFAULT_FACE: PalmSettings = { ...DEFAULT_PALM };
 export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
 export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro" | "daily";
 export interface PushSettings {
@@ -323,6 +326,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   remedy: { enabled: true, commissionPct: 10, attributionDays: 7, confirmAfterDays: 7, allowProducts: true, allowPoojas: true, maxPerChat: 5, maxCommission: 0 },
   longevity: DEFAULT_LONGEVITY,
   palm: DEFAULT_PALM,
+  face: DEFAULT_FACE,
   calls: DEFAULT_CALLS,
   push: {
     enabled: true,
@@ -465,6 +469,14 @@ export const astroSettingsSchema = z.object({
     readModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_PALM.readModel),
     fallbackModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_PALM.fallbackModel),
   }),
+  face: z.object({
+    enabled: z.boolean(),
+    dailyLimit: z.number().int().min(1).max(50),
+    marks: z.boolean().default(true),
+    markModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_FACE.markModel),
+    readModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_FACE.readModel),
+    fallbackModel: z.string().trim().regex(/^[a-z0-9.-]{3,60}$/, "Use a model id like gemini-3.5-flash").default(DEFAULT_FACE.fallbackModel),
+  }),
 }).partial().refine((v) => v.minRate === undefined || v.maxRate === undefined || v.minRate <= v.maxRate, { message: "minRate must be ≤ maxRate" });
 
 export type UpdateAstroSettingsDto = z.infer<typeof astroSettingsSchema>;
@@ -498,6 +510,7 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   remedy: { ...DEFAULT_ASTRO_SETTINGS.remedy, ...(stored?.remedy ?? {}) },
   longevity: { ...DEFAULT_LONGEVITY, ...(stored?.longevity ?? {}) },
   palm: { ...DEFAULT_PALM, ...(stored?.palm ?? {}) },
+  face: { ...DEFAULT_FACE, ...(stored?.face ?? {}) },
   calls: { ...DEFAULT_CALLS, ...(stored?.calls ?? {}) },
   push: { ...DEFAULT_ASTRO_SETTINGS.push, ...(stored?.push ?? {}), groups: { ...DEFAULT_ASTRO_SETTINGS.push.groups, ...(stored?.push?.groups ?? {}) } },
 });

@@ -54,6 +54,7 @@ export const astroAdminApi = {
     refund: (id: string, amountPaise: number, reason: string, requestId: string) =>
       request<{ session: ConsultSession }>(`/api/v1/admin/consultations/${encodeURIComponent(id)}`, json("POST", { action: "refund", amountPaise, reason, requestId })),
     review: (id: string, approve: boolean) => request<{ session: ConsultSession }>(`/api/v1/admin/consultations/${encodeURIComponent(id)}`, json("POST", { action: "review", approve })),
+    recording: (id: string) => request<{ url: string; expiresIn: number; startedAt: string; endedAt: string | null }>(`/api/v1/admin/consultations/${encodeURIComponent(id)}/recording`),
   },
   payouts: {
     list: (status: string) => request<{ payouts: Payout[]; provider: { mode: "manual" | "razorpayx"; razorpayxReady: boolean; autoCreate: boolean; cycleWeekday: number } }>(`/api/v1/admin/payouts?status=${encodeURIComponent(status)}`),

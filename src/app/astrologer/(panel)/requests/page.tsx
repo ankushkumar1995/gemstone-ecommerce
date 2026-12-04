@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Check, MessageCircle, MessagesSquare, Volume2, VolumeX, WifiOff, X } from "lucide-react";
+import { Bell, BellRing, Check, MessageCircle, MessagesSquare, Phone, Video, Volume2, VolumeX, WifiOff, X } from "lucide-react";
 import { AdminButton, Badge, Card, PageHeader, StatsSkeleton, useAdminToast } from "@/app/admin/_components";
 import { partnerApi, type SessionView } from "@/lib/astrologer-api";
 import { usePartner } from "../../_components/partner-context";
@@ -57,7 +57,7 @@ export default function LiveRequestsPage() {
   const serverNow = now + skew;
 
   async function accept(r: SessionView) {
-    if (inbox.active) return toast("Finish your current chat first. One chat at a time.", "error");
+    if (inbox.active) return toast("Finish your current consultation first. One at a time.", "error");
     setWorking(r.id);
     const res = await partnerApi.consult.act(r.id, "accept");
     setWorking(null);
@@ -174,11 +174,11 @@ export default function LiveRequestsPage() {
                     <div className="h-full transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%`, background: left <= 10 ? "#e11d48" : "var(--a-gold)" }} />
                   </div>
                   <div className="flex items-start gap-3">
-                    <span className="flex h-11 w-11 shrink-0 animate-pulse items-center justify-center rounded-full" style={{ background: "var(--a-gold-soft)", color: "var(--a-gold)" }}><MessageCircle size={20} /></span>
+                    <span className="flex h-11 w-11 shrink-0 animate-pulse items-center justify-center rounded-full" style={{ background: "var(--a-gold-soft)", color: "var(--a-gold)" }}>{r.channel === "video" ? <Video size={20} /> : r.channel === "call" ? <Phone size={20} /> : <MessageCircle size={20} />}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold" style={{ color: "var(--a-fg)" }}>{r.customer.name}</p>
-                        <Badge tone="gold">Chat · ₹{r.rate}/min</Badge>
+                        <Badge tone={r.channel === "chat" ? "gold" : "royal"}>{r.channel === "video" ? "Video call" : r.channel === "call" ? "Voice call" : "Chat"} · ₹{r.rate}/min</Badge>
                         {r.freeMinutes > 0 && <Badge tone="green">{`New customer · ${r.freeMinutes} free min (AstroUnkle pays you)`}</Badge>}
                       </div>
                       {r.question
@@ -198,7 +198,8 @@ export default function LiveRequestsPage() {
                     <AdminButton variant="danger" onClick={() => decline(r)} disabled={Boolean(working)}><X size={16} /> Decline</AdminButton>
                     <AdminButton onClick={() => accept(r)} disabled={Boolean(active) || left === 0 || (Boolean(working) && !mine)}><Check size={16} /> Accept</AdminButton>
                   </div>
-                  {active && <p className="mt-2 text-xs" style={{ color: "var(--a-muted)" }}>End your live chat to accept another.</p>}
+                  {active && <p className="mt-2 text-xs" style={{ color: "var(--a-muted)" }}>End your current consultation to accept another.</p>}
+                  {r.channel !== "chat" && <p className="mt-2 text-xs" style={{ color: "var(--a-muted)" }}>Accept opens the call with your mic{r.channel === "video" ? " and camera" : ""}. Billing starts only when you are both connected.</p>}
                 </Card>
               );
             })}

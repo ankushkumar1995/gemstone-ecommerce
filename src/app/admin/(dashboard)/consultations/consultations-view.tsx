@@ -102,7 +102,7 @@ export function ConsultationsView() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} onClick={() => void openChat(r.id)} className="cursor-pointer border-b hover:bg-black/[0.03]" style={{ borderColor: "var(--a-border)" }}>
-                  <td className="px-4 py-3"><p className="font-medium" style={{ color: "var(--a-fg)" }}>{r.sessionNumber}</p><p className="text-xs" style={{ color: "var(--a-muted)" }}>{when(r.requestedAt)}</p></td>
+                  <td className="px-4 py-3"><p className="font-medium" style={{ color: "var(--a-fg)" }}>{r.sessionNumber} {r.channel !== "chat" && <Badge tone="royal">{r.channel === "video" ? "Video" : "Call"}</Badge>}</p><p className="text-xs" style={{ color: "var(--a-muted)" }}>{when(r.requestedAt)}</p></td>
                   <td className="px-4 py-3">{r.customer.name}</td>
                   <td className="px-4 py-3">{r.astrologer.name}</td>
                   <td className="px-4 py-3 tabular-nums">{r.minutesCharged}</td>
@@ -119,7 +119,7 @@ export function ConsultationsView() {
         </Card>
       )}
 
-      <Drawer open={openId !== null} onClose={() => setOpenId(null)} title={s ? `Chat ${s.sessionNumber}` : "Chat"} subtitle={s ? `${s.customer.name} with ${s.astrologer.name}` : undefined}>
+      <Drawer open={openId !== null} onClose={() => setOpenId(null)} title={s ? `${s.channel === "video" ? "Video call" : s.channel === "call" ? "Call" : "Chat"} ${s.sessionNumber}` : "Consultation"} subtitle={s ? `${s.customer.name} with ${s.astrologer.name}` : undefined}>
         {!detail || !s ? <StatsSkeleton count={3} /> : (
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-2 text-sm">
@@ -133,7 +133,9 @@ export function ConsultationsView() {
               <Info k="Ended" v={when(s.endedAt)} />
             </div>
 
-            {isOpen && <AdminButton variant="danger" onClick={() => setConfirmEnd(true)}>End this chat now</AdminButton>}
+            {isOpen && <AdminButton variant="danger" onClick={() => setConfirmEnd(true)}>End this {s.channel === "chat" ? "chat" : "call"} now</AdminButton>}
+
+            {s.channel !== "chat" && <Recording s={s} />}
 
             {s.reports.length > 0 && (
               <div className="space-y-2">
@@ -195,6 +197,32 @@ export function ConsultationsView() {
       <ConfirmDialog open={confirmEnd} onClose={() => setConfirmEnd(false)} danger confirmLabel="End chat" title="End this chat?"
         message="The chat closes for both sides. The customer is billed only up to the current minute."
         onConfirm={async () => { setConfirmEnd(false); if (s) await after(await astroAdminApi.consultations.end(s.id), "Chat ended."); }} />
+    </div>
+  );
+}
+
+/** Call recording: played only on demand, through a 5-minute link; every play is logged. */
+function Recording({ s }: { s: ConsultSession }) {
+  const { toast } = useAdminToast();
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rec = s.recording;
+  const label = !rec ? "No recording (recording was off, or the call never connected)" : rec.status === "recording" ? "Recording while the call is on" : rec.status === "deleted" ? "Deleted after the keep period" : rec.status === "failed" ? "The recording could not be made" : `Kept until ${when(rec.deleteAfter)}${s.reports.length ? " (kept while reported)" : ""}`;
+  async function play() {
+    setBusy(true);
+    const r = await astroAdminApi.consultations.recording(s.id);
+    setBusy(false);
+    if (!r.ok) return toast(r.message, "error");
+    setUrl(r.data.url);
+  }
+  return (
+    <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: "var(--a-border)" }}>
+      <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Call recording</p>
+      <p className="text-xs" style={{ color: "var(--a-muted)" }}>{label}</p>
+      {rec?.status === "done" && (url
+        ? <audio controls autoPlay src={url} className="w-full" />
+        : <AdminButton variant="outline" loading={busy} onClick={play}>Play recording</AdminButton>)}
+      {rec?.status === "done" && <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>Listen only to look into a complaint. Your name is written to the activity log.</p>}
     </div>
   );
 }

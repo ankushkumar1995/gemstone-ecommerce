@@ -15,8 +15,8 @@ import "server-only";
  * Everything is optional: without LIVEKIT_* env the live simply has no video.
  */
 import {
-  AccessToken, AudioCodec, EgressClient, EgressStatus, EncodingOptions, RoomConfiguration, RoomServiceClient, S3Upload,
-  SegmentedFileOutput, SegmentedFileProtocol, VideoCodec, WebhookReceiver, type WebhookEvent,
+  AccessToken, AudioCodec, EgressClient, EgressStatus, EncodedFileOutput, EncodedFileType, EncodingOptions, RoomConfiguration, RoomServiceClient, S3Upload,
+  SegmentedFileOutput, SegmentedFileProtocol, TrackSource, VideoCodec, WebhookReceiver, type WebhookEvent,
 } from "livekit-server-sdk";
 import { env } from "@/core/config/env";
 import { getBucket, getRegion, isS3Configured, publicUrl } from "@/core/storage/s3";
@@ -173,4 +173,63 @@ export async function receiveWebhook(body: string, auth: string | null): Promise
   return r.receive(body, auth ?? undefined);
 }
 
+/* ---------------- consultation calls (voice / video) ---------------- */
+
+/**
+ * One private room per call: `call-<sessionId>`. Only the two people get a
+ * token (customer `cust-<id>`, astrologer `astro-<id>`), each may publish
+ * their mic (and camera on a video call) and nothing else. The room closes
+ * soon after both leave; the server also closes it when the call ends.
+ */
+export const callRoomName = (sessionId: string) => `call-${sessionId}`;
+export const callIdOfRoom = (room: string | undefined | null) => (room && /^call-[a-f0-9]{24}$/i.test(room) ? room.slice(5) : null);
+export const callIdentity = (role: "customer" | "astrologer", id: string) => `${role === "customer" ? "cust" : "astro"}-${id}`;
+
+export function callsConfigured(): boolean {
+  return Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET);
+}
+
+export async function callToken(sessionId: string, role: "customer" | "astrologer", id: string, name: string, video: boolean): Promise<{ url: string; token: string; identity: string; room: string }> {
+  const identity = callIdentity(role, id);
+  const room = callRoomName(sessionId);
+  const at = new AccessToken(env.LIVEKIT_API_KEY!, env.LIVEKIT_API_SECRET!, { identity, name, ttl: "3h" });
+  at.addGrant({
+    roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: false, canUpdateOwnMetadata: false,
+    canPublishSources: video ? [TrackSource.MICROPHONE, TrackSource.CAMERA] : [TrackSource.MICROPHONE],
+  });
+  at.roomConfig = new RoomConfiguration({ departureTimeout: 30, emptyTimeout: 120 });
+  return { url: env.LIVEKIT_URL!, token: await at.toJwt(), identity, room };
+}
+
+/** Who is in the call room right now (null when LiveKit cannot be asked). */
+export async function callPresence(sessionId: string, customerId: string, astrologerId: string): Promise<{ customer: boolean; astrologer: boolean } | null> {
+  try {
+    const list = await roomClient().listParticipants(callRoomName(sessionId));
+    const ids = new Set(list.map((p) => p.identity));
+    return { customer: ids.has(callIdentity("customer", customerId)), astrologer: ids.has(callIdentity("astrologer", astrologerId)) };
+  } catch (e) {
+    // The room is not created until someone joins: nobody is in.
+    if (/not.?found|does not exist|404/i.test(e instanceof Error ? e.message : String(e))) return { customer: false, astrologer: false };
+    return null;
+  }
+}
+
+export async function closeCallRoom(sessionId: string): Promise<void> {
+  await roomClient().deleteRoom(callRoomName(sessionId)).catch(() => undefined);
+}
+
+/** Main (private) bucket upload for recordings; never the public live bucket. */
+function privateUpload(): S3Upload {
+  return new S3Upload({ accessKey: env.AWS_ACCESS_KEY_ID!, secret: env.AWS_SECRET_ACCESS_KEY!, region: getRegion(), bucket: getBucket() });
+}
+export const callRecordingConfigured = () => callsConfigured() && isS3Configured();
+
+/** Start recording the call's sound (both sides mixed) to `key`. Returns the egress id. */
+export async function startCallRecording(sessionId: string, key: string): Promise<string> {
+  const output = new EncodedFileOutput({ fileType: EncodedFileType.OGG, filepath: key, output: { case: "s3", value: privateUpload() } });
+  const info = await egressClient().startRoomCompositeEgress(callRoomName(sessionId), output, {
+    audioOnly: true, encodingOptions: new EncodingOptions({ audioCodec: AudioCodec.OPUS, audioBitrate: 32, audioFrequency: 48000 }),
+  });
+  return info.egressId;
+}
 export { EgressStatus };

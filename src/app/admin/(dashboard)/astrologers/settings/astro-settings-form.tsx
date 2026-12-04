@@ -47,6 +47,26 @@ export function AstroSettingsForm() {
       </Card>
 
       <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Voice and video calls</p>
+          <div className="flex flex-wrap gap-6">
+            <Toggle checked={s.calls.voice} onChange={(v) => set("calls", { ...s.calls, voice: v })} label="Voice calls" />
+            <Toggle checked={s.calls.video} onChange={(v) => set("calls", { ...s.calls, video: v })} label="Video calls" />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Ring time (sec)" hint="The astrologer's panel rings this long, then the request is missed" value={s.calls.ringSec} onChange={(n) => set("calls", { ...s.calls, ringSec: n })} />
+          <Num label="Time to connect (sec)" hint="After answering, both must join within this time, else it ends with no charge" value={s.calls.joinSec} onChange={(n) => set("calls", { ...s.calls, joinSec: n })} />
+          <Num label="Reconnect time (sec)" hint="A dropped side has this long to come back. The gap is never billed" value={s.calls.reconnectSec} onChange={(n) => set("calls", { ...s.calls, reconnectSec: n })} />
+          <Num label="Keep recordings (days)" hint="Then deleted. Reported calls are kept until you delete them" value={s.calls.recordDays} onChange={(n) => set("calls", { ...s.calls, recordDays: n })} />
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Toggle checked={s.calls.record} onChange={(v) => set("calls", { ...s.calls, record: v })} label="Record call sound for safety (both sides are told)" />
+          <Toggle checked={s.calls.freeOffer} onChange={(v) => set("calls", { ...s.calls, freeOffer: v })} label="First-chat free minutes also on a first call" />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Calls run on LiveKit (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET). Billing starts only when both are connected and uses each astrologer&apos;s call and video rates. Video calls record sound only. Recordings stay in the private bucket and only admins can play them; every play is logged.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
         <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Onboarding & moderation</p>
         <div className="flex flex-wrap gap-6">
           <Toggle checked={s.requireKycForApproval} onChange={(v) => set("requireKycForApproval", v)} label="Require verified KYC to approve / go online" />

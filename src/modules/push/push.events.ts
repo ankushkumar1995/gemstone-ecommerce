@@ -86,11 +86,22 @@ export async function chatMessage(s: ChatLike, text: string): Promise<void> {
   });
 }
 
-export async function lowBalance(s: ChatLike): Promise<void> {
+/** The astrologer answered a call request: ring the customer's phone (they may have left the app). */
+export async function callAccepted(s: ChatLike & { channel: string }): Promise<void> {
+  const video = s.channel === "video";
+  await pushService.queue({
+    customerId: s.customerId, key: `callacc:${s.id}`, group: "chat", kind: "call_accepted", urgent: true, ttlSec: 90, tag: `chat-${s.id}`, channel: "calls",
+    title: `${s.astrologer.name} answered your ${video ? "video call" : "call"}`, body: "Tap to join now. Billing starts only when you are both connected.",
+    url: `/call/${s.id}`, data: { sessionId: s.id, call: "1" },
+  });
+}
+
+export async function lowBalance(s: ChatLike & { channel?: string }): Promise<void> {
+  const call = s.channel === "call" || s.channel === "video";
   await pushService.queue({
     customerId: s.customerId, key: `lowbal:${s.id}`, group: "wallet", kind: "low_balance", urgent: true, ttlSec: 300, tag: `chat-${s.id}`,
-    title: "Balance is low", body: `About 2 minutes left in your chat with ${s.astrologer.name}. Recharge to keep chatting.`,
-    url: `/chat/${s.id}`, data: { sessionId: s.id },
+    title: "Balance is low", body: call ? `About 2 minutes left in your call with ${s.astrologer.name}. Recharge to keep talking.` : `About 2 minutes left in your chat with ${s.astrologer.name}. Recharge to keep chatting.`,
+    url: call ? `/call/${s.id}` : `/chat/${s.id}`, data: { sessionId: s.id },
   });
 }
 
@@ -205,4 +216,4 @@ export async function watchStatuses(): Promise<{ queued: number }> {
   return { queued };
 }
 
-export const pushEvents = { liveStarted, chatAccepted, chatMessage, lowBalance, waitlistTurn, watchStatuses };
+export const pushEvents = { liveStarted, chatAccepted, callAccepted, chatMessage, lowBalance, waitlistTurn, watchStatuses };

@@ -1,128 +1,197 @@
 "use client";
-
 /**
- * Voice / video call stage (DEMO media). The UI and rules are final; the media
- * will come from the calling provider (Agora / 100ms) later.
- *   • "Connecting" until both sides join (customer has JOIN_TIMEOUT_SEC)
- *   • billing starts when connected and pauses while reconnecting
- *   • a drop longer than RECONNECT_SEC ends the call (lost time is not billed)
- *   • mute, speaker, camera on/off, and your own camera preview (real, via
- *     getUserMedia) for video, with clear errors when permission is denied
+ * Voice / video consultation call, astrologer side (browser, LiveKit).
+ *
+ *   • Joins the call room as soon as the call is accepted (token from the
+ *     server, valid only for this call and only while it is on).
+ *   • Mic always, camera on a video call; both can be switched off.
+ *   • The server decides "connected" and the meter from the room itself;
+ *     this screen only shows it: waiting for the customer (with the time
+ *     left to join), connected (talk time), the customer reconnecting.
+ *   • A drop on this side reconnects by itself (LiveKit), then with a fresh
+ *     token, a few times. The call ends for both when either ends it or the
+ *     server closes it.
  */
-
 import { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, Mic, MicOff, Signal, SignalLow, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { Camera, CameraOff, Loader2, Mic, MicOff, PhoneOff, ShieldCheck, Signal, WifiOff } from "lucide-react";
+import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import { AdminButton, Avatar } from "@/app/admin/_components";
-import { nowMs } from "./demo";
+import { partnerApi, type SessionView } from "@/lib/astrologer-api";
 
-export const RECONNECT_SEC = 30;
-export const JOIN_TIMEOUT_SEC = 45;
+type Join = { url: string; token: string; video: boolean; identity: string; other: string };
+type Phase = "joining" | "in" | "reconnecting" | "failed";
 
-export type CallPhase = "connecting" | "connected" | "reconnecting" | "ended";
+const clock = (secs: number) => {
+  const s = Math.max(0, Math.floor(secs));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+};
 
-export function CallStage({ video, customer, ended, onConnected, onPauseChange, onFail }: {
-  video: boolean;
-  customer: string;
-  ended: boolean;
-  onConnected: (at: number) => void;
-  /** Called with true when a drop starts and false (plus paused ms) when it recovers. */
-  onPauseChange: (paused: boolean, pausedMs?: number) => void;
-  onFail: (reason: string) => void;
-}) {
-  const [phase, setPhase] = useState<CallPhase>("connecting");
-  const [muted, setMuted] = useState(false);
-  const [speaker, setSpeaker] = useState(true);
+/** Talk time the server bills from: since connect, minus every gap (and the open one). */
+export function talkSeconds(s: SessionView, serverNow: number): number {
+  if (!s.billFrom) return 0;
+  const end = s.endedAt ? Date.parse(s.endedAt) : serverNow;
+  const gapOpen = s.call?.gapStart && !s.endedAt ? Math.max(0, end - Date.parse(s.call.gapStart)) : 0;
+  return Math.max(0, (end - Date.parse(s.billFrom) - (s.call?.pausedMs ?? 0) - gapOpen) / 1000);
+}
+
+export function CallStage({ session, serverNow, onEnd }: { session: SessionView; serverNow: number; onEnd: () => void }) {
+  const video = session.channel === "video";
+  const active = session.status === "active";
+  const [phase, setPhase] = useState<Phase>("joining");
+  const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(video);
-  const [camError, setCamError] = useState<string | null>(null);
-  const [quality, setQuality] = useState<"good" | "weak">("good");
-  const [dropLeft, setDropLeft] = useState(RECONNECT_SEC);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const dropStart = useRef<number | null>(null);
+  const [remoteVideo, setRemoteVideo] = useState(false);
+  const [error, setError] = useState("");
+  const roomRef = useRef<Room | null>(null);
+  const localRef = useRef<HTMLVideoElement>(null);
+  const remoteRef = useRef<HTMLVideoElement>(null);
+  const audioBox = useRef<HTMLDivElement>(null);
 
-  // Demo: the customer joins after ~3s.
+  // Join once the call is on; leave when it ends.
   useEffect(() => {
-    if (ended) return;
-    const t = setTimeout(() => { setPhase("connected"); onConnected(nowMs()); }, 3000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!active) return;
+    let alive = true;
+    let tries = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const audioEls = new Set<HTMLMediaElement>();
 
-  // Local camera preview for video calls.
-  useEffect(() => {
-    if (!video || !cam || ended) return;
-    let stopped = false;
-    if (!navigator.mediaDevices?.getUserMedia) { const t = setTimeout(() => setCamError("This browser cannot use the camera."), 0); return () => clearTimeout(t); }
-    navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then((s) => {
-      if (stopped) { s.getTracks().forEach((t) => t.stop()); return; }
-      streamRef.current = s;
-      setCamError(null);
-      if (videoRef.current) videoRef.current.srcObject = s;
-    }).catch((e: unknown) => {
-      const name = e instanceof DOMException ? e.name : "";
-      setCamError(name === "NotAllowedError" ? "Camera permission was denied. Allow it from the address bar." : name === "NotFoundError" ? "No camera found." : "Could not start the camera.");
-    });
-    return () => { stopped = true; streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
-  }, [video, cam, ended]);
+    const join = async () => {
+      if (!alive) return;
+      setPhase(tries ? "reconnecting" : "joining");
+      const res = await partnerApi.consult.act<{ join: Join }>(session.id, "call");
+      if (!alive) return;
+      if (!res.ok) {
+        if (++tries > 4) { setPhase("failed"); setError(res.message); return; }
+        retry = setTimeout(() => void join(), 2000 * tries);
+        return;
+      }
+      const j = res.data.join;
+      const room = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      roomRef.current = room;
+      const isOther = (identity: string) => identity === j.other;
+      room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, p) => {
+        if (!isOther(p.identity)) return;
+        if (track.kind === Track.Kind.Audio) {
+          const el = track.attach();
+          audioEls.add(el);
+          audioBox.current?.appendChild(el);
+        } else if (track.kind === Track.Kind.Video && remoteRef.current) {
+          track.attach(remoteRef.current);
+          setRemoteVideo(true);
+        }
+      });
+      room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+        track.detach().forEach((el) => { audioEls.delete(el); if (el.tagName === "AUDIO") el.remove(); });
+        if (track.kind === Track.Kind.Video) setRemoteVideo(false);
+      });
+      room.on(RoomEvent.Reconnecting, () => setPhase("reconnecting"));
+      room.on(RoomEvent.Reconnected, () => setPhase("in"));
+      room.on(RoomEvent.Disconnected, () => {
+        if (roomRef.current !== room) return;
+        roomRef.current = null;
+        if (!alive) return;
+        // Dropped for good (network, server): a fresh token, a few times.
+        if (++tries > 4) { setPhase("failed"); setError("Could not stay connected. Check your internet."); return; }
+        retry = setTimeout(() => void join(), 1500);
+      });
+      try {
+        await room.connect(j.url, j.token, { autoSubscribe: true });
+        if (!alive) { await room.disconnect(); return; }
+        await room.localParticipant.setMicrophoneEnabled(true);
+        if (j.video) {
+          const pub = await room.localParticipant.setCameraEnabled(true, { resolution: { width: 1280, height: 720, frameRate: 24 } });
+          const t = pub?.track;
+          if (t && localRef.current) t.attach(localRef.current);
+        }
+        tries = 0;
+        setError("");
+        setPhase("in");
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        roomRef.current = null;
+        await room.disconnect().catch(() => undefined);
+        if (/Permission|NotAllowed/i.test(msg)) { setPhase("failed"); setError(`Allow the ${j.video ? "camera and microphone" : "microphone"} for this site in the browser (the lock icon in the address bar), then reload.`); return; }
+        if (++tries > 4) { setPhase("failed"); setError("Could not connect the call. Check your internet."); return; }
+        retry = setTimeout(() => void join(), 2000);
+      }
+    };
+    void join();
+    return () => {
+      alive = false;
+      clearTimeout(retry);
+      const r = roomRef.current;
+      roomRef.current = null;
+      void r?.disconnect();
+      audioEls.forEach((el) => el.remove());
+    };
+  }, [active, session.id]);
 
-  // Reconnect countdown.
-  useEffect(() => {
-    if (phase !== "reconnecting") return;
-    const id = setInterval(() => {
-      const started = dropStart.current ?? nowMs();
-      const left = RECONNECT_SEC - Math.floor((nowMs() - started) / 1000);
-      setDropLeft(Math.max(0, left));
-      if (left <= 0) { clearInterval(id); setPhase("ended"); onFail(`Call dropped for over ${RECONNECT_SEC} seconds`); }
-    }, 1000);
-    return () => clearInterval(id);
-  }, [phase, onFail]);
 
-  const simulateDrop = () => {
-    if (phase !== "connected") return;
-    dropStart.current = nowMs();
-    setDropLeft(RECONNECT_SEC);
-    setPhase("reconnecting");
-    onPauseChange(true);
-  };
-  const simulateRecover = () => {
-    if (phase !== "reconnecting") return;
-    const paused = nowMs() - (dropStart.current ?? nowMs());
-    dropStart.current = null;
-    setPhase("connected");
-    onPauseChange(false, paused);
-  };
+  async function toggleMic() {
+    const r = roomRef.current;
+    if (!r) return;
+    await r.localParticipant.setMicrophoneEnabled(!mic).catch(() => undefined);
+    setMic(!mic);
+  }
+  async function toggleCam() {
+    const r = roomRef.current;
+    if (!r) return;
+    const pub = await r.localParticipant.setCameraEnabled(!cam).catch(() => undefined);
+    if (!cam && pub?.track && localRef.current) pub.track.attach(localRef.current);
+    setCam(!cam);
+  }
 
-  const status = ended ? "Call ended" : phase === "connecting" ? `Calling ${customer}…` : phase === "reconnecting" ? `Reconnecting… ${dropLeft}s` : "Connected";
+  const c = session.call;
+  const talk = talkSeconds(session, serverNow);
+  const joinLeft = c?.joinBy ? Math.max(0, Math.ceil((Date.parse(c.joinBy) - serverNow) / 1000)) : 0;
+  const gapLeft = c?.gapStart ? Math.max(0, c.reconnectSec - Math.floor((serverNow - Date.parse(c.gapStart)) / 1000)) : 0;
+  const status = !active ? "Call ended"
+    : phase === "failed" ? "Not connected"
+    : phase === "joining" ? "Joining the call…"
+    : phase === "reconnecting" ? "Your connection dropped. Reconnecting…"
+    : !session.billFrom ? (c?.otherIn ? "Connecting…" : `Waiting for ${session.customer.name} to join${joinLeft ? ` (${joinLeft}s)` : ""}`)
+    : c?.gapStart ? (c.otherIn ? "You were away. Billing is paused." : `${session.customer.name} lost connection. Billing is paused${gapLeft ? ` (${gapLeft}s to come back)` : ""}`)
+    : "Connected";
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-t-lg bg-gradient-to-b from-[#1f1638] to-[#2d2150] text-white">
-        <div className="flex flex-col items-center gap-3">
-          <Avatar name={customer} size={88} />
-          <p className="text-lg font-semibold">{customer}</p>
-          <p className="flex items-center gap-2 text-sm text-white/80" aria-live="polite">
-            {phase === "reconnecting" ? <WifiOff size={15} /> : quality === "good" ? <Signal size={15} /> : <SignalLow size={15} />}
-            {status}
-          </p>
-          {video && phase === "connected" && <p className="text-xs text-white/60">Customer camera is off</p>}
-          {phase === "reconnecting" && <p className="max-w-xs text-center text-xs text-white/70">Billing is paused. If the call does not come back in {RECONNECT_SEC} seconds it ends, and the customer pays only for connected time.</p>}
-        </div>
-        {video && (
-          <div className="absolute bottom-3 right-3 h-36 w-28 overflow-hidden rounded-lg border border-white/20 bg-black/40">
-            {cam && !camError ? <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" aria-label="Your camera" /> : <div className="flex h-full items-center justify-center p-2 text-center text-[11px] text-white/70">{camError ?? "Camera off"}</div>}
+    <div className="flex h-[min(70vh,640px)] min-w-0 flex-col overflow-hidden rounded-2xl" style={{ background: "#1b0b33" }}>
+      <div className="relative flex-1">
+        {video ? (
+          <video ref={remoteRef} autoPlay playsInline className={`absolute inset-0 h-full w-full object-cover ${remoteVideo ? "" : "opacity-0"}`} />
+        ) : null}
+        {(!video || !remoteVideo) && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white">
+            <div className={session.billFrom && !c?.gapStart && active ? "rounded-full ring-4 ring-emerald-400/60" : "rounded-full ring-4 ring-white/10"}>
+              <Avatar name={session.customer.name} size={96} />
+            </div>
+            <p className="text-lg font-semibold">{session.customer.name}</p>
           </div>
         )}
+        {video && (
+          <video ref={localRef} autoPlay playsInline muted className={`absolute bottom-3 right-3 h-36 w-24 rounded-xl border-2 border-white/40 bg-black object-cover sm:h-40 sm:w-28 ${cam ? "" : "opacity-0"}`} style={{ transform: "scaleX(-1)" }} />
+        )}
+        <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/60 to-transparent px-4 py-3 text-sm text-white">
+          {phase === "reconnecting" || c?.gapStart ? <WifiOff size={15} className="text-amber-300" /> : phase === "in" && session.billFrom ? <Signal size={15} className="text-emerald-300" /> : <Loader2 size={15} className="animate-spin" />}
+          <span className="flex-1" role="status" aria-live="polite">{status}</span>
+          {session.billFrom && <span className="font-semibold tabular-nums">{clock(talk)}</span>}
+        </div>
+        {c?.recording && active && (
+          <div className="absolute left-4 top-12 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> Recorded for safety
+          </div>
+        )}
+        {error && <div className="absolute inset-x-4 bottom-4 rounded-lg bg-rose-600/90 px-3 py-2 text-sm text-white">{error}</div>}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2 rounded-b-lg border-t p-3" style={{ borderColor: "var(--a-border)" }}>
-        <AdminButton variant={muted ? "danger" : "outline"} onClick={() => setMuted((v) => !v)} aria-pressed={muted} disabled={ended}>{muted ? <MicOff size={16} /> : <Mic size={16} />}{muted ? "Unmute" : "Mute"}</AdminButton>
-        <AdminButton variant="outline" onClick={() => setSpeaker((v) => !v)} aria-pressed={speaker} disabled={ended}>{speaker ? <Volume2 size={16} /> : <VolumeX size={16} />}Speaker</AdminButton>
-        {video && <AdminButton variant={cam ? "outline" : "danger"} onClick={() => setCam((v) => !v)} aria-pressed={!cam} disabled={ended}>{cam ? <Camera size={16} /> : <CameraOff size={16} />}{cam ? "Camera off" : "Camera on"}</AdminButton>}
-        <span className="mx-2 h-6 w-px" style={{ background: "var(--a-border)" }} aria-hidden />
-        <span className="text-xs" style={{ color: "var(--a-faint)" }}>Demo:</span>
-        <AdminButton variant="ghost" onClick={() => setQuality((q) => (q === "good" ? "weak" : "good"))} disabled={ended || phase !== "connected"}>Weak network</AdminButton>
-        {phase === "reconnecting" ? <AdminButton variant="ghost" onClick={simulateRecover}>Reconnect</AdminButton> : <AdminButton variant="ghost" onClick={simulateDrop} disabled={ended || phase !== "connected"}>Drop call</AdminButton>}
-      </div>
-      {quality === "weak" && phase === "connected" && <p className="px-3 pb-2 text-center text-xs text-amber-700">Weak network on your side. Move closer to Wi-Fi or switch off video.</p>}
+      <div ref={audioBox} className="hidden" />
+      {active && (
+        <div className="flex items-center justify-center gap-3 border-t border-white/10 px-4 py-3">
+          <AdminButton variant="outline" onClick={() => void toggleMic()} aria-label={mic ? "Mute" : "Unmute"} className="!bg-white/10 !text-white">{mic ? <Mic size={18} /> : <MicOff size={18} />}{mic ? "Mute" : "Unmute"}</AdminButton>
+          {video && <AdminButton variant="outline" onClick={() => void toggleCam()} aria-label={cam ? "Camera off" : "Camera on"} className="!bg-white/10 !text-white">{cam ? <Camera size={18} /> : <CameraOff size={18} />}{cam ? "Camera off" : "Camera on"}</AdminButton>}
+          <AdminButton variant="danger" onClick={onEnd} aria-label="End call"><PhoneOff size={18} /> End call</AdminButton>
+        </div>
+      )}
+      {active && <p className="flex items-center justify-center gap-1.5 pb-2 text-[11px] text-white/50"><ShieldCheck size={12} /> Numbers stay private. Keep this tab open during the call.</p>}
     </div>
   );
 }

@@ -12,13 +12,13 @@
 import type { NextRequest } from "next/server";
 import { jsonError, jsonOk } from "@/core/http";
 import { AppErrors } from "@/core/errors";
-import { liveVideoConfigured, receiveWebhook } from "@/core/livekit";
+import { callIdOfRoom, callsConfigured, liveVideoConfigured, receiveWebhook } from "@/core/livekit";
 import { onLivekitEvent } from "@/modules/live";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  if (!liveVideoConfigured()) return jsonError(AppErrors.notFound("Not found"));
+  if (!liveVideoConfigured() && !callsConfigured()) return jsonError(AppErrors.notFound("Not found"));
   const raw = await request.text();
   let ev;
   try {
@@ -27,7 +27,12 @@ export async function POST(request: NextRequest) {
     return jsonError(AppErrors.unauthorized("Invalid webhook signature"));
   }
   try {
-    await onLivekitEvent(ev);
+    // A consultation call room: someone joined or left, re-check it now (billing, gaps).
+    const callId = callIdOfRoom(ev.room?.name ?? ev.egressInfo?.roomName);
+    if (callId) {
+      const { consultService } = await import("@/modules/consultations");
+      await consultService.pokeCall(callId);
+    } else await onLivekitEvent(ev);
   } catch {
     // 500 so LiveKit retries; every handler is safe to run twice.
     return jsonError(AppErrors.internal("Could not handle the event"));

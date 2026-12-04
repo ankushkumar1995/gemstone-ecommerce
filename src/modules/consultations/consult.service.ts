@@ -14,7 +14,9 @@ import { auditService } from "@/modules/audit";
 import { astroSettingsService } from "@/modules/astro-settings";
 import { astrologerService, isOnline } from "@/modules/astrologers";
 import { maskContacts } from "./consult.mask";
-import type { ConsultCard, ConsultMessage, ConsultRole, ConsultSession, EndReason } from "./consult.types";
+import type { ConsultCard, ConsultChannel, ConsultMessage, ConsultRole, ConsultSession, EndReason } from "./consult.types";
+import { isCall } from "./consult.types";
+import { EMPTY_MEDIA, cleanupRecordings, joinToken, mediaFresh, startRecording, syncMedia, wrapUp } from "./consult.calls";
 
 type Doc = Record<string, unknown> & { _id: unknown };
 
@@ -35,6 +37,20 @@ const TYPING_MS = 6_000;
 /** The open chat screen polls every few seconds; quieter than this means the customer is away. */
 const CUSTOMER_AWAY_MS = 15_000;
 const nowIso = () => new Date().toISOString();
+/** Calls: when LiveKit cannot be asked, a side counts as connected this long after it was last seen in the room. */
+const CALL_PRESENT_MS = 15_000;
+const LABEL: Record<ConsultChannel, string> = { chat: "Chat", call: "Call", video: "Video call" };
+/** Until when the customer (and, on a call, both sides) were there, for billing. */
+function presentUntil(s: ConsultSession, start: number, until: number): number {
+  if (isCall(s.channel)) {
+    if (s.media?.gapStart) return Date.parse(s.media.gapStart);
+    if (mediaFresh(s)) return until + 1;
+    const c = s.lastSeen.customer ? Date.parse(s.lastSeen.customer) : start;
+    const a = s.lastSeen.astrologer ? Date.parse(s.lastSeen.astrologer) : start;
+    return Math.max(Math.min(c, a) + CALL_PRESENT_MS, start + 1);
+  }
+  return s.lastSeen.customer ? Math.max(Date.parse(s.lastSeen.customer) + PRESENT_MS, start + 1) : start + 1;
+}
 
 function out(d: Doc | null): ConsultSession | null {
   if (!d) return null;
@@ -90,11 +106,13 @@ function isDup(e: unknown, field: string) {
  */
 async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSession> {
   if (s.status !== "active" || !s.billFrom) return s;
-  const start = Date.parse(s.billFrom);
-  // The customer counts as present until PRESENT_MS after their last poll. A
-  // minute that starts at or after that moment is never charged (benefit of
-  // the doubt goes to the customer). Minute 1 is always due once billing starts.
-  const present = s.lastSeen.customer ? Math.max(Date.parse(s.lastSeen.customer) + PRESENT_MS, start + 1) : start + 1;
+  // Calls: the minute clock moves on by the time both were not connected.
+  const start = Date.parse(s.billFrom) + (s.pausedMs ?? 0);
+  // Chat: the customer counts as present until PRESENT_MS after their last poll.
+  // Call: both must be in the room (a gap stops new minutes). A minute that
+  // starts at or after that moment is never charged (benefit of the doubt goes
+  // to the customer). Minute 1 is always due once billing starts.
+  const present = presentUntil(s, start, until);
   let cur = s;
   const before = s.minutesCharged;
   for (let guard = 0; guard < 240; guard++) {
@@ -106,7 +124,7 @@ async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSessi
     if (k < cur.freeMinutes) free = 1;
     else {
       const w = await wallet();
-      const r = await w.charge(cur.customerId, `consult:${cur.id}:m${k}`, ratePaise, cur.id, `Chat with ${cur.astrologer.name} · minute ${k + 1}`);
+      const r = await w.charge(cur.customerId, `consult:${cur.id}:m${k}`, ratePaise, cur.id, `${LABEL[cur.channel] ?? "Chat"} with ${cur.astrologer.name} · minute ${k + 1}`);
       if (r.status === "insufficient") return (await endSession(cur, "low_balance", "System", new Date(slotStart).toISOString())) ?? cur;
       paid = ratePaise;
     }
@@ -129,7 +147,7 @@ async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSessi
   if (low !== cur.lowBalance) {
     cur = (await bumpVersion(cur.id, { lowBalance: low })) ?? cur;
     if (low) {
-      await systemMessage(cur, "Balance is low: about 2 minutes left. Recharge to keep chatting.");
+      await systemMessage(cur, isCall(cur.channel) ? "Balance is low: about 2 minutes left. Recharge to keep talking." : "Balance is low: about 2 minutes left. Recharge to keep chatting.");
       try { const { pushEvents } = await import("@/modules/push"); await pushEvents.lowBalance(cur); } catch { /* best effort */ }
     }
   }
@@ -145,7 +163,13 @@ const END_TEXT: Record<EndReason, string> = {
   customer_left: "Chat ended: the customer was disconnected.", astrologer_left: "Chat ended: the astrologer was disconnected. You are not charged for time after that.",
   no_reply: "Chat ended: the astrologer did not reply in time. You were not charged.", declined: "The astrologer could not take this chat.",
   missed: "The astrologer did not respond.", cancelled: "Request cancelled.", admin: "Chat ended by AstroUnkle support.", insufficient: "Not enough wallet balance to start.",
+  not_connected: "The call could not connect. You were not charged.",
 };
+/** Same words for a call: "chat" becomes "call". */
+function endText(reason: EndReason, channel: ConsultChannel | undefined): string {
+  const t = END_TEXT[reason];
+  return isCall(channel) ? t.replace(/\bchat\b/g, "call").replace(/\bChat\b/g, "Call").replace("stopped replying", "left") : t;
+}
 
 async function endSession(s: ConsultSession, reason: EndReason, actor: string, at = nowIso()): Promise<ConsultSession | null> {
   // Final bill up to now (only minutes that already started are charged).
@@ -163,7 +187,9 @@ async function endSession(s: ConsultSession, reason: EndReason, actor: string, a
     earningPaise: earning, platformPaise: cur.chargedPaise - earning,
   });
   if (!done) return get(cur.id);
-  await systemMessage(done, END_TEXT[reason]);
+  await systemMessage(done, endText(reason, done.channel));
+  // Calls: stop the recorder and close the room, so both phones hang up at once.
+  if (isCall(done.channel)) await wrapUp(done).catch(() => undefined);
   await astrologerService.setBusy(done.astrologerId, null).catch(() => undefined);
   // The astrologer is free again: give the next person in line their turn.
   try { const { offerNext } = await import("./consult.waitlist"); await offerNext(done.astrologerId); } catch { /* the sweep retries */ }
@@ -198,6 +224,7 @@ async function sweepOne(s: ConsultSession): Promise<ConsultSession> {
   const now = Date.now();
   if (s.status === "requested" && Date.parse(s.expiresAt) <= now) return (await endSession(s, "missed", "System")) ?? s;
   if (s.status !== "active") return s;
+  if (isCall(s.channel)) return sweepCall(s, st);
   if (!s.firstReplyAt && s.acceptedAt && Date.parse(s.acceptedAt) + st.joinTimeoutSec * 1000 <= now) return (await endSession(s, "no_reply", "System")) ?? s;
   const idle = st.idleTimeoutSec * 1000;
   const cSeen = s.lastSeen.customer ? Date.parse(s.lastSeen.customer) : Date.parse(s.acceptedAt ?? s.requestedAt);
@@ -207,11 +234,50 @@ async function sweepOne(s: ConsultSession): Promise<ConsultSession> {
   return bill(s);
 }
 
+/**
+ * A call: bring the room state up to date, start the meter / recording when
+ * both are in, and end it when they never connected or a side stayed away
+ * too long (at the moment it left, so the gap is never billed).
+ */
+async function sweepCall(s: ConsultSession, st: Awaited<ReturnType<typeof astroSettingsService.get>>, force = false): Promise<ConsultSession> {
+  const r = await syncMedia(s, out, force);
+  let cur = r.s;
+  if (r.started) {
+    const rec = st.calls.record;
+    await systemMessage(cur, `Call connected. Billing has started at ₹${cur.rate}/min.${rec ? " This call is recorded for safety; only AstroUnkle support can listen to it, and only to look into a complaint." : ""}`);
+    await startRecording(cur).catch(() => undefined);
+    cur = (await get(cur.id)) ?? cur;
+  }
+  if (r.dropped) await systemMessage(cur, "The other side lost connection. Billing is paused while they reconnect.");
+  if (r.resumed) await systemMessage(cur, "Reconnected. Billing continues.");
+  if (cur.status !== "active") return cur;
+  const now = Date.now();
+  if (!cur.billFrom) {
+    const from = Date.parse(cur.acceptedAt ?? cur.requestedAt);
+    return now - from > st.calls.joinSec * 1000 ? (await endSession(cur, "not_connected", "System")) ?? cur : cur;
+  }
+  const gap = cur.media?.gapStart;
+  if (gap && now - Date.parse(gap) > st.calls.reconnectSec * 1000) {
+    const who = cur.media && !cur.media.customerIn ? "customer_left" : "astrologer_left";
+    return (await endSession(cur, who, "System", gap)) ?? cur;
+  }
+  // LiveKit could not be asked for a long time: fall back to the chat rule (last seen).
+  if (!mediaFresh(cur, now)) {
+    const idle = st.idleTimeoutSec * 1000;
+    const cSeen = cur.lastSeen.customer ? Date.parse(cur.lastSeen.customer) : Date.parse(cur.billFrom);
+    const aSeen = cur.lastSeen.astrologer ? Date.parse(cur.lastSeen.astrologer) : Date.parse(cur.billFrom);
+    if (now - aSeen > idle) return (await endSession(cur, "astrologer_left", "System", new Date(aSeen + CALL_PRESENT_MS).toISOString())) ?? cur;
+    if (now - cSeen > idle) return (await endSession(cur, "customer_left", "System", new Date(cSeen + CALL_PRESENT_MS).toISOString())) ?? cur;
+  }
+  return bill(cur);
+}
+
 export async function sweepConsultations(): Promise<{ checked: number }> {
   const { ConsultSessionModel } = await M();
   const rows = await ConsultSessionModel.find({ status: { $in: OPEN } }).limit(200).lean<Doc[]>();
   for (const r of rows) { const s = out(r); if (s) await sweepOne(s).catch(() => undefined); }
   try { const { sweepWaitlists } = await import("./consult.waitlist"); await sweepWaitlists(); } catch { /* best effort */ }
+  await cleanupRecordings().catch(() => 0);
   return { checked: rows.length };
 }
 
@@ -230,6 +296,9 @@ export function maybeSweepConsultations(everyMs = 10_000): void {
 export interface SessionView {
   id: string; sessionNumber: string; status: ConsultSession["status"]; endReason: EndReason | null; endText: string | null;
   role: ConsultRole;
+  channel: ConsultChannel;
+  /** Calls only: what the server sees in the room. Elapsed talk time = now - billFrom - pausedMs - (open gap). */
+  call: { connected: boolean; meIn: boolean; otherIn: boolean; gapStart: string | null; pausedMs: number; recording: boolean; reconnectSec: number; joinBy: string | null } | null;
   astrologer: { id: string; name: string; photo: string | null; slug: string };
   customer: { name: string; intake: ConsultSession["intake"] | null };
   question: string;
@@ -260,7 +329,9 @@ async function view(s: ConsultSession, role: ConsultRole): Promise<SessionView> 
   const ratePaise = Math.round(s.rate * 100);
   const freeLeft = Math.max(0, s.freeMinutes - s.minutesCharged);
   return {
-    id: s.id, sessionNumber: s.sessionNumber, status: s.status, endReason: s.endReason, endText: s.endReason ? END_TEXT[s.endReason] : null, role,
+    id: s.id, sessionNumber: s.sessionNumber, status: s.status, endReason: s.endReason, endText: s.endReason ? endText(s.endReason, s.channel) : null, role,
+    channel: s.channel ?? "chat",
+    call: isCall(s.channel) ? await callView(s, role) : null,
     astrologer: { id: s.astrologerId, ...s.astrologer },
     // The astrologer sees the birth details the customer shared; the customer sees nothing extra.
     customer: { name: s.customer.name, intake: role === "astrologer" ? s.intake : null },
@@ -282,6 +353,18 @@ async function view(s: ConsultSession, role: ConsultRole): Promise<SessionView> 
     tipOptions: role === "customer" ? await tipOptionsFor(s) : null,
     version: s.version, msgSeq: s.msgSeq,
     serverNow: new Date(now).toISOString(),
+  };
+}
+
+async function callView(s: ConsultSession, role: ConsultRole): Promise<NonNullable<SessionView["call"]>> {
+  const st = await astroSettingsService.get();
+  const m = s.media ?? EMPTY_MEDIA;
+  const meIn = role === "customer" ? m.customerIn : m.astrologerIn;
+  const otherIn = role === "customer" ? m.astrologerIn : m.customerIn;
+  return {
+    connected: Boolean(s.billFrom) && !m.gapStart, meIn, otherIn, gapStart: m.gapStart, pausedMs: s.pausedMs ?? 0,
+    recording: s.recording?.status === "recording", reconnectSec: st.calls.reconnectSec,
+    joinBy: !s.billFrom && s.acceptedAt ? new Date(Date.parse(s.acceptedAt) + st.calls.joinSec * 1000).toISOString() : null,
   };
 }
 
@@ -315,8 +398,10 @@ async function touch(s: ConsultSession, role: ConsultRole): Promise<ConsultSessi
  * ============================================================ */
 
 export const consultService = {
-  /** Customer asks an online astrologer for a chat. Idempotent on requestId. */
-  async request(customerId: string, input: { astrologerId: string; requestId: string; question?: string }): Promise<Result<SessionView>> {
+  /** Customer asks an online astrologer for a chat, a voice call or a video call. Idempotent on requestId. */
+  async request(customerId: string, input: { astrologerId: string; requestId: string; question?: string; channel?: ConsultChannel }): Promise<Result<SessionView>> {
+    const channel: ConsultChannel = input.channel ?? "chat";
+    const kind = channel === "chat" ? "chat" : channel === "video" ? "video call" : "call";
     const { ConsultSessionModel, ConsultBlockModel } = await M();
     const again = out(await ConsultSessionModel.findOne({ requestId: input.requestId }).lean<Doc>());
     if (again) return again.customerId === customerId ? ok(await view(again, "customer")) : fail(AppErrors.conflict("This request was already used."));
@@ -326,14 +411,19 @@ export const consultService = {
       const fresh = await sweepOne(open);
       if (OPEN.includes(fresh.status)) {
         if (fresh.astrologerId === input.astrologerId) return ok(await view(fresh, "customer"));
-        return fail(AppErrors.conflict("You already have a chat in progress. Finish it before starting another.", { reason: "OPEN_CHAT", sessionId: fresh.id }));
+        return fail(AppErrors.conflict(`You already have a ${LABEL[fresh.channel ?? "chat"].toLowerCase()} in progress. Finish it before starting another.`, { reason: "OPEN_CHAT", sessionId: fresh.id, channel: fresh.channel ?? "chat" }));
       }
     }
 
     const st = await astroSettingsService.get();
     const a = await astrologerService.getInternal(input.astrologerId);
     if (!a || a.status !== "approved" || a.hidden) return fail(AppErrors.notFound("This astrologer is not available"));
-    if (!isOnline(a, st) || !a.presence.channels.chat || a.rates.chat <= 0) return fail(AppErrors.validation(`${a.displayName} is offline for chat right now. Please try another astrologer.`, { reason: "OFFLINE" }));
+    if (isCall(channel)) {
+      const { callsConfigured } = await import("@/core/livekit");
+      const on = channel === "video" ? st.calls.video : st.calls.voice;
+      if (!on || !callsConfigured()) return fail(AppErrors.validation(`${kind[0].toUpperCase()}${kind.slice(1)}s are not available right now. You can chat instead.`, { reason: "CALLS_OFF" }));
+    }
+    if (!isOnline(a, st) || !a.presence.channels[channel] || a.rates[channel] <= 0) return fail(AppErrors.validation(`${a.displayName} is not taking ${kind}s right now. Please try another astrologer${channel === "chat" ? "" : " or chat instead"}.`, { reason: "OFFLINE" }));
     {
       // Live for everyone right now: one-to-one chats wait; send the customer to the live instead.
       const { liveOf } = await import("@/modules/live");
@@ -351,13 +441,13 @@ export const consultService = {
     const { customerService } = await import("@/modules/customers");
     const c = await customerService.getById(customerId);
     if (!c.ok) return fail(AppErrors.unauthorized("Please sign in again"));
-    const rate = a.rates.chat;
+    const rate = a.rates[channel];
     // First-chat offer: new customer (one per phone, ever) with an astrologer who takes offer chats.
     const { firstChatOffer } = await import("./consult.offer");
-    const freeMinutes = st.firstSessionFreeMinutes > 0 && (await firstChatOffer.takes(a.id, rate)) && (await firstChatOffer.eligible(customerId)) ? st.firstSessionFreeMinutes : 0;
+    const freeMinutes = st.firstSessionFreeMinutes > 0 && (channel === "chat" || st.calls.freeOffer) && (await firstChatOffer.takes(a.id, rate)) && (await firstChatOffer.eligible(customerId)) ? st.firstSessionFreeMinutes : 0;
     const need = Math.max(0, st.minStartMinutes - freeMinutes) * Math.round(rate * 100);
     const bal = await balancePaise(customerId);
-    if (bal < need) return fail(AppErrors.validation(`You need at least ₹${need / 100} (${st.minStartMinutes} minutes) in your wallet to start this chat.`, { reason: "LOW_BALANCE", needPaise: need, balancePaise: bal }));
+    if (bal < need) return fail(AppErrors.validation(`You need at least ₹${need / 100} (${st.minStartMinutes} minutes) in your wallet to start this ${kind}.`, { reason: "LOW_BALANCE", needPaise: need, balancePaise: bal }));
 
     let intake: ConsultSession["intake"] = null;
     try {
@@ -371,12 +461,13 @@ export const consultService = {
     try {
       const d = await ConsultSessionModel.create({
         sessionNumber: `CS-${now.getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
-        requestId: input.requestId, channel: "chat", status: "requested",
+        requestId: input.requestId, channel, status: "requested",
         customerId, customer: { name: (c.value.name || "Customer").split(" ")[0].slice(0, 40) },
         astrologerId: a.id, astrologer: { name: a.displayName, photo: a.photo ?? null, slug: a.slug },
         intake, question, rate, commissionPct: a.commissionPct ?? st.commissionPct, freeMinutes, freePayPct: freeMinutes ? st.firstChat.astrologerPayPct : 0,
         openAstro: a.id, openCustomer: customerId,
-        requestedAt: now.toISOString(), expiresAt: new Date(now.getTime() + st.requestTimeoutSec * 1000).toISOString(),
+        requestedAt: now.toISOString(), expiresAt: new Date(now.getTime() + (isCall(channel) ? st.calls.ringSec : st.requestTimeoutSec) * 1000).toISOString(),
+        pausedMs: 0, media: isCall(channel) ? EMPTY_MEDIA : null, recording: null,
         lastSeen: { customer: now.toISOString() }, typing: {}, read: {}, msgSeq: 0, reports: [], version: 1,
       });
       const s = out(d.toObject() as Doc)!;
@@ -388,7 +479,7 @@ export const consultService = {
         return ex && ex.customerId === customerId ? ok(await view(ex, "customer")) : fail(AppErrors.conflict("Please try again."));
       }
       if (isDup(e, "openAstro")) return fail(AppErrors.conflict(`${a.displayName} is in another consultation. Please try again in a few minutes or pick another astrologer.`, { reason: "BUSY" }));
-      if (isDup(e, "openCustomer")) return fail(AppErrors.conflict("You already have a chat in progress.", { reason: "OPEN_CHAT" }));
+      if (isDup(e, "openCustomer")) return fail(AppErrors.conflict(`You already have a consultation in progress.`, { reason: "OPEN_CHAT" }));
       if (isDup(e, "sessionNumber")) return fail(AppErrors.conflict("Please try again."));
       throw e;
     }
@@ -424,10 +515,14 @@ export const consultService = {
     const need = Math.max(0, st.minStartMinutes - s.freeMinutes) * Math.round(s.rate * 100);
     if ((await balancePaise(s.customerId)) < need) { await endSession(s, "insufficient", "System"); return fail(AppErrors.validation("The customer no longer has enough wallet balance. The request was closed.")); }
     const at = nowIso();
-    const done = await cas(id, ["requested"], { status: "active", acceptedAt: at, billFrom: st.billFromFirstReply ? null : at, "lastSeen.astrologer": at });
+    // Calls: the meter waits until both are connected in the room.
+    const call = isCall(s.channel);
+    const done = await cas(id, ["requested"], { status: "active", acceptedAt: at, billFrom: call || st.billFromFirstReply ? null : at, "lastSeen.astrologer": at });
     if (!done) { const cur = await get(id); return cur?.status === "active" ? ok(await view(cur, "astrologer")) : fail(AppErrors.validation("This request is no longer waiting.")); }
-    await systemMessage(done, `${done.astrologer.name} joined the chat.${st.billFromFirstReply ? " Billing starts with their first reply." : ""}`);
-    try { const { pushEvents } = await import("@/modules/push"); await pushEvents.chatAccepted(done); } catch { /* push is best effort */ }
+    await systemMessage(done, call
+      ? `${done.astrologer.name} answered. Connecting the call… Billing starts when you are both connected.`
+      : `${done.astrologer.name} joined the chat.${st.billFromFirstReply ? " Billing starts with their first reply." : ""}`);
+    try { const { pushEvents } = await import("@/modules/push"); await (call ? pushEvents.callAccepted(done) : pushEvents.chatAccepted(done)); } catch { /* push is best effort */ }
     return ok(await view((await get(id)) ?? done, "astrologer"));
   },
 
@@ -476,7 +571,8 @@ export const consultService = {
     const m = st.maskContactInfo && !card ? maskContacts(clean) : { text: clean, masked: false };
     const at = nowIso();
     // First astrologer reply starts the meter.
-    const firstReply = role === "astrologer" && !s.firstReplyAt;
+    // Chat only: the first astrologer reply starts the meter (a call starts on connect).
+    const firstReply = role === "astrologer" && !s.firstReplyAt && !isCall(s.channel);
     const bumped = out(await ConsultSessionModel.findOneAndUpdate(
       { _id: id, status: "active" },
       { $inc: { msgSeq: 1, version: 1 }, $set: { [`lastSeen.${role}`]: at, [`typing.${role}`]: null, [`read.${role}`]: s.msgSeq + 1, ...(firstReply ? { firstReplyAt: at, ...(s.billFrom ? {} : { billFrom: at }) } : {}) } },
@@ -593,6 +689,22 @@ export const consultService = {
     await ConsultSessionModel.updateOne({ _id: id }, { $push: { reports: { by: role, reason: reason.trim().slice(0, 500), at: nowIso() } } });
     await auditService.record({ action: "update", entity: "consultation", entityId: id, entityLabel: s.sessionNumber, summary: `Chat ${s.sessionNumber} reported by the ${role}: ${reason.trim().slice(0, 120)}`, actor: role === "customer" ? "Customer" : "Astrologer" }).catch(() => undefined);
     return ok({ ok: true });
+  },
+
+  /** Call: a join token for this person (only while the call is on). */
+  async callJoin(who: { customerId?: string; astrologerId?: string }, id: string): Promise<Result<{ url: string; token: string; video: boolean; identity: string; other: string }>> {
+    const s0 = await get(id);
+    const role = s0 ? roleOf(s0, who) : null;
+    if (!s0 || !role) return fail(AppErrors.notFound("Call not found"));
+    const s = await sweepOne(s0);
+    return joinToken(s, role, role === "customer" ? s.customer.name : s.astrologer.name);
+  },
+
+  /** A LiveKit room event for a call (webhook): re-check the room now. */
+  async pokeCall(id: string): Promise<void> {
+    const s = await get(id);
+    if (!s || !isCall(s.channel) || s.status !== "active") return;
+    await sweepCall(s, await astroSettingsService.get(), true);
   },
 
   /** Astrologer blocks the customer from future chats (and ends the current one). */

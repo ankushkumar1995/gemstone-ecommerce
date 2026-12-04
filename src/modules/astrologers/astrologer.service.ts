@@ -25,7 +25,7 @@ import { hashPassword, passwordIssue, generatePassword } from "@/core/password";
 import { auditService } from "@/modules/audit";
 import { astroSettingsService, type AstroProgramSettings } from "@/modules/astro-settings";
 import { BRAND } from "@/lib/brand";
-import { dataSourceFor } from "@/core/config/env";
+import { dataSourceFor, env } from "@/core/config/env";
 import { getAstrologerRepository } from "./astrologer.repository";
 import { emitAstrologerBlocked } from "./astrologer.events";
 import { notifyPartner } from "@/modules/partner-notices";
@@ -149,6 +149,9 @@ function rateIssue(rates: Partial<Astrologer["rates"]> | undefined, a: Astrologe
   return null;
 }
 
+/** LiveKit keys are set (same check as the call server; kept here to avoid a server-only import cycle). */
+const callsReady = () => Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET);
+
 export function toPublic(a: Astrologer, s: AstroProgramSettings): PublicAstrologer {
   const online = isOnline(a, s);
   return {
@@ -157,7 +160,9 @@ export function toPublic(a: Astrologer, s: AstroProgramSettings): PublicAstrolog
     rates: a.rates, availability: a.availability, timezone: a.timezone,
     // Customers see only upcoming leave dates, never the reason.
     leaves: (a.leaves ?? []).filter((l) => l.to >= todayIst()).map((l) => ({ from: l.from, to: l.to })),
-    online, busy: online && Boolean(a.presence.busyWith), channels: online ? a.presence.channels : { chat: false, call: false, video: false },
+    // Calls show only when the platform has them on (admin) and the call server is set up.
+    online, busy: online && Boolean(a.presence.busyWith),
+    channels: online ? { chat: a.presence.channels.chat, call: a.presence.channels.call && s.calls.voice && callsReady(), video: a.presence.channels.video && s.calls.video && callsReady() } : { chat: false, call: false, video: false },
     rating: a.stats.rating, reviewCount: a.stats.reviewCount, totalSessions: a.stats.totalSessions, totalMinutes: a.stats.totalMinutes,
     verified: kycComplete(a), featured: a.featured, badges: a.badges,
   };

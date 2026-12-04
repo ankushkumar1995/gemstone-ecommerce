@@ -1,5 +1,5 @@
 /**
- * Consultations (chat) — types.
+ * Consultations (chat, voice call, video call) — types.
  *
  * Lifecycle
  *   requested ──accept──▶ active ──end / low balance / idle──▶ ended
@@ -16,13 +16,43 @@
  *     servers or two tabs can never charge the same minute twice.
  *   • The first `freeMinutes` are not charged (first-ever session offer).
  *   • The wallet running out at a minute start ends the session at once.
+ *
+ * Calls (voice / video, LiveKit room `call-<id>`)
+ *   • The meter starts when BOTH are connected in the room (seen by the server
+ *     in LiveKit, not told by an app), so ringing and joining are free.
+ *   • A side that drops opens a gap: no minute starts during it, and the
+ *     minute clock moves on by the gap when both are back (`pausedMs`).
+ *   • A gap longer than `calls.reconnectSec` ends the call at the gap start.
+ *   • Optional sound recording (both sides told), private storage, deleted
+ *   after `calls.recordDays` unless the call was reported.
  */
 
 export type ConsultStatus = "requested" | "active" | "ended" | "declined" | "missed" | "cancelled";
 export type ConsultRole = "customer" | "astrologer";
 export type EndReason =
   | "customer" | "astrologer" | "low_balance" | "customer_left" | "astrologer_left" | "no_reply"
-  | "declined" | "missed" | "cancelled" | "admin" | "insufficient";
+  | "declined" | "missed" | "cancelled" | "admin" | "insufficient" | "not_connected";
+export type ConsultChannel = "chat" | "call" | "video";
+export const isCall = (c: ConsultChannel | undefined) => c === "call" || c === "video";
+/** Who is in the call room, as last seen by the server in LiveKit. */
+export interface CallMedia {
+  customerIn: boolean;
+  astrologerIn: boolean;
+  /** When a side dropped while billing (null when both are in). */
+  gapStart: string | null;
+  /** Last LiveKit check (throttle). */
+  checkedAt: string | null;
+  connectedAt: string | null;
+}
+export interface CallRecording {
+  egressId: string;
+  key: string;
+  status: "recording" | "done" | "failed" | "deleted";
+  startedAt: string;
+  endedAt: string | null;
+  /** Deleted after this (cleared while the call is reported and not checked). */
+  deleteAfter: string;
+}
 
 export interface ConsultIntake { name: string; dob: string; birthTime: string; birthPlace: string; gender: string }
 
@@ -30,7 +60,7 @@ export interface ConsultSession {
   id: string;
   sessionNumber: string;
   requestId?: string;
-  channel: "chat";
+  channel: ConsultChannel;
   status: ConsultStatus;
   customerId: string;
   customer: { name: string };
@@ -70,6 +100,10 @@ export interface ConsultSession {
   tipPaise?: number;
   tips?: { requestId: string; amountPaise: number; at: string }[];
   reports: { by: ConsultRole; reason: string; at: string }[];
+  /** Calls only: total time both were not connected after the meter started. */
+  pausedMs?: number;
+  media?: CallMedia | null;
+  recording?: CallRecording | null;
   version: number;
 }
 

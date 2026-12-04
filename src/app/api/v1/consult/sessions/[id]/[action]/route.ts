@@ -9,6 +9,7 @@
  *   report   { reason }              either side
  *   accept / decline                 astrologer, while requested
  *   block    { reason }              astrologer: block this customer
+ *   call                             a call: join token for the room (only while the call is on)
  *   suggest  { kind, itemId, note?, clientId }  astrologer: send a product / pooja card (remedy commission)
  */
 import type { NextRequest } from "next/server";
@@ -103,6 +104,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const { remedyService } = await import("@/modules/remedies");
       const r = await remedyService.suggest(w.value.astrologerId, id, p.value);
       return r.ok ? jsonOk(r.value, 201) : jsonError(r.error);
+    }
+    case "call": {
+      if (!limit("call", 30)) return jsonError(AppErrors.rateLimited("Please wait a moment."));
+      const r = await consultService.callJoin(w.value, id);
+      const res = r.ok ? jsonOk({ join: r.value }) : jsonError(r.error);
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
     }
     case "block": {
       if (!w.value.astrologerId) return jsonError(AppErrors.forbidden("Only the astrologer can block"));

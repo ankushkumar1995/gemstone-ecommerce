@@ -21,6 +21,7 @@ import { AdminButton, AdminTextarea, Badge, Card, ConfirmDialog, Modal, PageHead
 import { partnerApi, type ConsultMessage, type SessionView } from "@/lib/astrologer-api";
 import { useConsultInbox } from "../../_components/consult-inbox";
 import { RemedyCardBubble, RemedyPicker } from "../../_components/remedy-picker";
+import { CallStage, talkSeconds } from "../../_components/call-stage";
 
 const OPEN = new Set(["requested", "active"]);
 const TYPING_SHOW_MS = 6000;
@@ -206,7 +207,7 @@ function ChatRoom({ id }: { id: string }) {
     chat.setSession(res.data.session);
     chat.refresh();
     inbox.refresh();
-    toast("Chat ended.", "info");
+    toast(session?.channel === "chat" ? "Chat ended." : "Call ended.", "info");
   }
 
   async function sendDialog() {
@@ -236,20 +237,22 @@ function ChatRoom({ id }: { id: string }) {
   const serverNow = (now || Date.parse(session.serverNow) - chat.skew) + chat.skew;
   const startedAt = session.billFrom ? Date.parse(session.billFrom) : null;
   const stopAt = session.endedAt ? Date.parse(session.endedAt) : serverNow;
-  const elapsed = startedAt ? (stopAt - startedAt) / 1000 : 0;
+  const isCallSession = session.channel !== "chat";
+  const elapsed = isCallSession ? talkSeconds(session, serverNow) : startedAt ? (stopAt - startedAt) / 1000 : 0;
+  const what = session.channel === "video" ? "video call" : session.channel === "call" ? "call" : "chat";
   const typing = active && now - chat.typingAt < TYPING_SHOW_MS && chat.typingAt > 0;
   const intake = session.customer.intake;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title={`Chat with ${session.customer.name}`}
+        title={`${what[0].toUpperCase()}${what.slice(1)} with ${session.customer.name}`}
         subtitle={`${session.sessionNumber} · ₹${session.rate}/min`}
         action={open ? (
           <div className="flex flex-wrap gap-2">
             <AdminButton variant="ghost" onClick={() => { setReason(""); setDialog("report"); }}><Flag size={15} /> Report</AdminButton>
             <AdminButton variant="outline" onClick={() => { setReason(""); setDialog("block"); }}><Ban size={15} /> Block</AdminButton>
-            <AdminButton variant="danger" onClick={() => setConfirmEnd(true)}>End chat</AdminButton>
+            {!isCallSession && <AdminButton variant="danger" onClick={() => setConfirmEnd(true)}>End chat</AdminButton>}
           </div>
         ) : undefined}
       />
@@ -262,7 +265,15 @@ function ChatRoom({ id }: { id: string }) {
 
       {/* minmax(0,1fr) + min-w-0: the quick-reply strip scrolls inside the card instead of widening the column. */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* conversation */}
+        {isCallSession ? (
+          <div className="min-w-0 space-y-3">
+            <CallStage session={session} serverNow={serverNow} onEnd={() => setConfirmEnd(true)} />
+            <Card className="max-h-40 overflow-y-auto p-3">
+              {session.question && <p className="mb-2 text-sm" style={{ color: "var(--a-fg)" }}><b>Question:</b> {session.question}</p>}
+              {messages.filter((m) => m.from === "system").map((m) => <p key={m.seq} className="text-xs" style={{ color: "var(--a-faint)" }}>{hhmm(m.at)} · {m.text}</p>)}
+            </Card>
+          </div>
+        ) : (
         <Card className="flex h-[min(70vh,640px)] min-w-0 flex-col p-0">
           <div className="flex items-center gap-3 border-b px-4 py-3" style={{ borderColor: "var(--a-border)" }}>
             <span className={`h-2.5 w-2.5 rounded-full ${session.otherOnline && open ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden />
@@ -363,6 +374,7 @@ function ChatRoom({ id }: { id: string }) {
             <p className="border-t px-4 py-3 text-sm" style={{ borderColor: "var(--a-border)", color: "var(--a-muted)" }}>Accept the request from <Link href="/astrologer/requests" style={{ color: "var(--a-gold)" }}>Live requests</Link> to start.</p>
           ) : null}
         </Card>
+        )}
 
         {/* side panel */}
         <div className="space-y-4">
@@ -378,14 +390,14 @@ function ChatRoom({ id }: { id: string }) {
             {!intake && <p className="mt-2 text-xs" style={{ color: "var(--a-faint)" }}>The customer has not saved birth details. Ask them in the chat.</p>}
           </Card>
           <Card className="p-4">
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--a-fg)" }}><IndianRupee size={15} /> This chat</p>
+            <p className="mb-3 flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--a-fg)" }}><IndianRupee size={15} /> This {what}</p>
             <dl className="space-y-2 text-sm">
               <Row k="Status" v={<Badge tone={active ? "green" : open ? "gold" : "muted"}>{active ? "Live" : session.status}</Badge>} />
               <Row k="Rate" v={`₹${session.rate}/min`} />
               <Row k="Minutes" v={`${session.minutesCharged}${session.freeUsed ? ` (${session.freeUsed} free)` : ""}`} />
               <Row k="Your earning" v={<b>{inr(session.amountPaise)}</b>} />
             </dl>
-            <p className="mt-2 text-[11px]" style={{ color: "var(--a-faint)" }}>After platform commission. Each minute is billed when it starts.</p>
+            <p className="mt-2 text-[11px]" style={{ color: "var(--a-faint)" }}>After platform commission. Each minute is billed when it starts{isCallSession ? ", only while you are both connected" : ""}.</p>
           </Card>
         </div>
       </div>
@@ -395,8 +407,8 @@ function ChatRoom({ id }: { id: string }) {
           onSent={(m) => { stick.current = true; chat.merge([m]); chat.refresh(); }} />
       )}
 
-      <ConfirmDialog open={confirmEnd} onClose={() => setConfirmEnd(false)} onConfirm={() => void end()} danger confirmLabel="End chat"
-        title="End this chat?" message="The customer is billed up to the current minute and the chat closes for both of you." />
+      <ConfirmDialog open={confirmEnd} onClose={() => setConfirmEnd(false)} onConfirm={() => void end()} danger confirmLabel={isCallSession ? "End call" : "End chat"}
+        title={`End this ${what}?`} message={`The customer is billed up to the current minute and the ${what} closes for both of you.`} />
 
       <Modal open={dialog !== null} onClose={() => setDialog(null)} title={dialog === "block" ? "Block this customer" : "Report this chat"}
         subtitle={dialog === "block" ? "The chat ends now and they cannot send you requests again." : "Our safety team reviews the full chat."} size="sm">
@@ -425,7 +437,7 @@ function EndedSummary({ s, elapsed }: { s: SessionView; elapsed: number }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center gap-3">
         <MessagesSquare size={20} style={{ color: "var(--a-gold)" }} />
-        <p className="flex-1 font-semibold" style={{ color: "var(--a-fg)" }}>{s.endText ?? "This chat is closed."}</p>
+        <p className="flex-1 font-semibold" style={{ color: "var(--a-fg)" }}>{s.endText ?? (s.channel === "chat" ? "This chat is closed." : "This call has ended.")}</p>
         <Link href="/astrologer/requests"><AdminButton variant="outline">Back to requests</AdminButton></Link>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-4">

@@ -140,7 +140,7 @@ async function queue(input: PushMessageInput | PushMessageInput[]): Promise<numb
     title: m.title.slice(0, 120), body: (m.body ?? "").slice(0, 400), url: safeUrl(m.url),
     data: Object.fromEntries(Object.entries(m.data ?? {}).slice(0, 12).map(([k, v]) => [k.slice(0, 40), String(v).slice(0, 200)])),
     image: m.image && /^https:\/\//.test(m.image) ? m.image : null,
-    channel: CHANNEL[m.group] ?? "default", tag: m.tag ?? null, urgent: Boolean(m.urgent), inbox: Boolean(m.inbox),
+    channel: m.channel ?? CHANNEL[m.group] ?? "default", tag: m.tag ?? null, urgent: Boolean(m.urgent), inbox: Boolean(m.inbox),
     ttlSec: m.ttlSec ?? null, status: "queued", reason: null, sendAfter: at.toISOString(),
     expiresAt: m.ttlSec ? new Date(at.getTime() + m.ttlSec * 1000).toISOString() : null,
     attempts: 0, leaseUntil: null, tickets: [], receiptsAt: null, readAt: null, createdAt: at.toISOString(), sentAt: null, createdOn: at,

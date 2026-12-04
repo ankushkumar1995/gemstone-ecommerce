@@ -82,6 +82,8 @@ export interface AstroProgramSettings {
   push: PushSettings;
   /** AI palm reading (photo of the palm). */
   palm: PalmSettings;
+  /** Paid voice and video consultation calls (LiveKit). */
+  calls: CallSettings;
   /** Life expectancy (longevity) calculator in the app and on the website. */
   longevity: LongevitySettings;
   updatedAt?: string;
@@ -108,6 +110,24 @@ export interface PalmSettings {
   /** Used when the reading model is busy or down. */
   fallbackModel: string;
 }
+export interface CallSettings {
+  /** Voice calls on / off for everyone (astrologers still switch their own channel). */
+  voice: boolean;
+  video: boolean;
+  /** How long the astrologer's panel rings before the request is missed. */
+  ringSec: number;
+  /** After accepting, both must be connected within this time, else it ends with no charge. */
+  joinSec: number;
+  /** A dropped side has this long to come back; then the call ends (the gap is not billed). */
+  reconnectSec: number;
+  /** Record the call sound (both sides are told). Video calls record sound only. */
+  record: boolean;
+  /** Recordings are deleted after this many days (reported calls are kept until checked). */
+  recordDays: number;
+  /** The first-chat free minutes also apply to a first call. */
+  freeOffer: boolean;
+}
+export const DEFAULT_CALLS: CallSettings = { voice: true, video: true, ringSec: 45, joinSec: 60, reconnectSec: 60, record: true, recordDays: 30, freeOffer: false };
 export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
 export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
 export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro";
@@ -303,6 +323,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   remedy: { enabled: true, commissionPct: 10, attributionDays: 7, confirmAfterDays: 7, allowProducts: true, allowPoojas: true, maxPerChat: 5, maxCommission: 0 },
   longevity: DEFAULT_LONGEVITY,
   palm: DEFAULT_PALM,
+  calls: DEFAULT_CALLS,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true },
@@ -426,6 +447,16 @@ export const astroSettingsSchema = z.object({
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
   }),
+  calls: z.object({
+    voice: z.boolean(),
+    video: z.boolean(),
+    ringSec: z.number().int().min(15).max(180),
+    joinSec: z.number().int().min(20).max(300),
+    reconnectSec: z.number().int().min(15).max(300),
+    record: z.boolean(),
+    recordDays: z.number().int().min(1).max(365),
+    freeOffer: z.boolean(),
+  }),
   palm: z.object({
     enabled: z.boolean(),
     dailyLimit: z.number().int().min(1).max(50),
@@ -467,6 +498,7 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   remedy: { ...DEFAULT_ASTRO_SETTINGS.remedy, ...(stored?.remedy ?? {}) },
   longevity: { ...DEFAULT_LONGEVITY, ...(stored?.longevity ?? {}) },
   palm: { ...DEFAULT_PALM, ...(stored?.palm ?? {}) },
+  calls: { ...DEFAULT_CALLS, ...(stored?.calls ?? {}) },
   push: { ...DEFAULT_ASTRO_SETTINGS.push, ...(stored?.push ?? {}), groups: { ...DEFAULT_ASTRO_SETTINGS.push.groups, ...(stored?.push?.groups ?? {}) } },
 });
 

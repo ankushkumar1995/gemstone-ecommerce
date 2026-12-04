@@ -1,6 +1,6 @@
 /**
  * /api/v1/consult/sessions  (customer; app + website)
- *   POST { astrologerId, requestId, question? } → { session }   chat request (idempotent on requestId)
+ *   POST { astrologerId, requestId, question?, channel? } → { session }   chat / call / video request (idempotent on requestId)
  *   GET                                         → { sessions }  my chat history, newest first
  */
 import type { NextRequest } from "next/server";
@@ -18,6 +18,7 @@ const schema = z.object({
   astrologerId: z.string().trim().regex(/^[a-f0-9]{24}$/i, "Invalid astrologer"),
   requestId: z.string().trim().regex(/^[A-Za-z0-9_-]{8,64}$/, "Invalid request id"),
   question: z.string().trim().max(500).optional(),
+  channel: z.enum(["chat", "call", "video"]).optional(),
 });
 
 export async function POST(request: NextRequest) {

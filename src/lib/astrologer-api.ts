@@ -105,7 +105,7 @@ export const partnerApi = {
     history: () => request<{ sessions: SessionView[] }>("/api/v1/astrologer/consult/history"),
     events: (id: string, after: number, v: number, wait: boolean, signal?: AbortSignal) =>
       request<{ session: SessionView; messages: ConsultMessage[] }>(`/api/v1/consult/sessions/${encodeURIComponent(id)}?after=${after}&v=${v}${wait ? "&wait=1" : ""}`, { signal }),
-    act: <T = { session: SessionView }>(id: string, action: "accept" | "decline" | "end" | "typing" | "read" | "messages" | "report" | "block", body?: unknown) =>
+    act: <T = { session: SessionView }>(id: string, action: "accept" | "decline" | "end" | "typing" | "read" | "messages" | "report" | "block" | "call", body?: unknown) =>
       request<T>(`/api/v1/consult/sessions/${encodeURIComponent(id)}/${action}`, json("POST", body ?? {})),
   },
   earnings: {

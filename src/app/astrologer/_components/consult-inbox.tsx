@@ -147,7 +147,7 @@ export function ConsultInboxProvider({ children }: { children: React.ReactNode }
       if (fresh.length && !first) {
         const r = fresh[0];
         if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
-          try { new Notification("New chat request", { body: `${r.customer.name}${r.question ? `: ${r.question.slice(0, 80)}` : ""}`, tag: r.id }); } catch { /* some browsers need a service worker */ }
+          try { new Notification(r.channel === "video" ? "Incoming video call" : r.channel === "call" ? "Incoming call" : "New chat request", { body: `${r.customer.name}${r.question ? `: ${r.question.slice(0, 80)}` : ""}`, tag: r.id }); } catch { /* some browsers need a service worker */ }
         }
       }
       // Requests that vanished without our action and had run out of time: missed.
@@ -236,7 +236,7 @@ export function ConsultAlert() {
         style={{ borderColor: "var(--a-gold)", background: "var(--a-surface)" }} role="alert">
         <span className="flex h-10 w-10 shrink-0 animate-pulse items-center justify-center rounded-full" style={{ background: "var(--a-gold-soft)", color: "var(--a-gold)" }}><BellRing size={18} /></span>
         <span className="min-w-0">
-          <span className="block text-sm font-semibold" style={{ color: "var(--a-fg)" }}>{requests.length > 1 ? `${requests.length} chat requests waiting` : `Chat request from ${r.customer.name}`}</span>
+          <span className="block text-sm font-semibold" style={{ color: "var(--a-fg)" }}>{requests.length > 1 ? `${requests.length} requests waiting` : `${r.channel === "video" ? "Video call" : r.channel === "call" ? "Call" : "Chat request"} from ${r.customer.name}`}</span>
           <span className="block text-xs" style={{ color: "var(--a-muted)" }}>Open to accept or decline</span>
         </span>
       </Link>

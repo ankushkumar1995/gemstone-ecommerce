@@ -90,7 +90,7 @@ export async function chatMessage(s: ChatLike, text: string): Promise<void> {
 export async function callAccepted(s: ChatLike & { channel: string }): Promise<void> {
   const video = s.channel === "video";
   await pushService.queue({
-    customerId: s.customerId, key: `callacc:${s.id}`, group: "chat", kind: "call_accepted", urgent: true, ttlSec: 90, tag: `chat-${s.id}`, channel: "calls",
+    customerId: s.customerId, key: `callacc:${s.id}`, group: "chat", kind: "call_accepted", urgent: true, ttlSec: 90, tag: `chat-${s.id}`, channel: "calls_ring",
     title: `${s.astrologer.name} answered your ${video ? "video call" : "call"}`, body: "Tap to join now. Billing starts only when you are both connected.",
     url: `/call/${s.id}`, data: { sessionId: s.id, call: "1" },
   });

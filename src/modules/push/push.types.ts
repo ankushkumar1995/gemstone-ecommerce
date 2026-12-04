@@ -40,7 +40,7 @@ export type SkipReason =
   | "expired_in_quiet";
 
 /** Android notification channel (created by the app before it asks for a token). */
-export type PushChannel = "default" | "chat" | "live" | "orders" | "calls";
+export type PushChannel = "default" | "chat" | "live" | "orders" | "calls_ring";
 
 export interface PushMessageInput {
   customerId: string;
@@ -66,7 +66,7 @@ export interface PushMessageInput {
   /** Show in the in-app inbox. */
   inbox?: boolean;
   image?: string;
-  /** Android channel to show it on (default: from the group). "calls" rings. */
+  /** Android channel to show it on (default: from the group). "calls_ring" rings (the app made it; older apps fall back to their default channel). */
   channel?: PushChannel;
 }
 

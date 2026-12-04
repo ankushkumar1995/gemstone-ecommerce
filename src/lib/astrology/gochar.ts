@@ -71,12 +71,15 @@ function refine(t0: number, t1: number, test: (t: number) => boolean): number {
   return b;
 }
 
-let cache: { day: string; stations: Station[]; spans: Span[]; now: Record<PlanetName, number> } | null = null;
+type Timeline = { day: string; stations: Station[]; spans: Span[]; now: Record<PlanetName, number> };
+/** A few days kept: around IST midnight both the UTC day and the IST day are asked for. */
+const cache = new Map<string, Timeline>();
 
 /** All sign changes and stations from ~2.5 years ago to ~14 months ahead (cached per UTC day). */
 export function gocharTimeline(now = new Date()) {
   const day = now.toISOString().slice(0, 10);
-  if (cache?.day === day) return cache;
+  const hit = cache.get(day);
+  if (hit) return hit;
   const start = Date.parse(`${day}T00:00:00Z`) - PAST_DAYS * DAY;
   const n = PAST_DAYS + FUTURE_DAYS;
   const pos: Record<PlanetName, number>[] = [];
@@ -104,8 +107,10 @@ export function gocharTimeline(now = new Date()) {
     spans.push({ planet: p, sign: spanSign, from: spanFrom === null ? "" : new Date(spanFrom).toISOString(), to: null });
   }
   stations.sort((x, y) => x.at.localeCompare(y.at));
-  cache = { day, stations, spans, now: siderealPositions(now) };
-  return cache;
+  const tl: Timeline = { day, stations, spans, now: siderealPositions(now) };
+  cache.set(day, tl);
+  while (cache.size > 3) cache.delete(cache.keys().next().value as string);
+  return tl;
 }
 const delta = (b: number, a: number) => ((b - a + 540) % 360) - 180;
 

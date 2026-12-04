@@ -32,7 +32,7 @@ const MAX_DEVICES = 10;
 const LEASE_MS = 60_000;
 const RECEIPT_DELAY_MS = 15 * 60_000;
 
-const CHANNEL: Record<PushGroup, PushChannel> = { chat: "chat", wallet: "chat", live: "live", reminders: "live", orders: "orders", astro: "default" };
+const CHANNEL: Record<PushGroup, PushChannel> = { chat: "chat", wallet: "chat", live: "live", reminders: "live", orders: "orders", astro: "default", daily: "default" };
 /** Retry wait: 30 s, 1 min, 2 min, 4 min… */
 const backoff = (attempt: number) => Math.min(30_000 * 2 ** Math.max(0, attempt - 1), 30 * 60_000);
 
@@ -135,16 +135,19 @@ async function queue(input: PushMessageInput | PushMessageInput[]): Promise<numb
   if (!list.length) return 0;
   const { PushOutboxModel } = await M();
   const at = new Date();
-  const docs = list.map((m) => ({
+  const docs = list.map((m) => {
+    const due = m.sendAfter && Date.parse(m.sendAfter) > at.getTime() ? new Date(Date.parse(m.sendAfter)) : at;
+    return {
     key: m.key.slice(0, 200), customerId: m.customerId, group: m.group, kind: m.kind,
     title: m.title.slice(0, 120), body: (m.body ?? "").slice(0, 400), url: safeUrl(m.url),
     data: Object.fromEntries(Object.entries(m.data ?? {}).slice(0, 12).map(([k, v]) => [k.slice(0, 40), String(v).slice(0, 200)])),
     image: m.image && /^https:\/\//.test(m.image) ? m.image : null,
     channel: m.channel ?? CHANNEL[m.group] ?? "default", tag: m.tag ?? null, urgent: Boolean(m.urgent), inbox: Boolean(m.inbox),
-    ttlSec: m.ttlSec ?? null, status: "queued", reason: null, sendAfter: at.toISOString(),
-    expiresAt: m.ttlSec ? new Date(at.getTime() + m.ttlSec * 1000).toISOString() : null,
+    ttlSec: m.ttlSec ?? null, status: "queued", reason: null, sendAfter: due.toISOString(),
+    expiresAt: m.ttlSec ? new Date(due.getTime() + m.ttlSec * 1000).toISOString() : null,
     attempts: 0, leaseUntil: null, tickets: [], receiptsAt: null, readAt: null, createdAt: at.toISOString(), sentAt: null, createdOn: at,
-  }));
+  };
+  });
   let n = docs.length;
   try {
     await PushOutboxModel.insertMany(docs, { ordered: false });

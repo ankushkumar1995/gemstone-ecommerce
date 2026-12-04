@@ -26,7 +26,7 @@
 import type { PushGroup } from "@/modules/astro-settings/astro-settings";
 export type { PushGroup };
 
-export const PUSH_GROUPS: PushGroup[] = ["live", "reminders", "chat", "wallet", "orders", "astro"];
+export const PUSH_GROUPS: PushGroup[] = ["live", "reminders", "chat", "wallet", "orders", "astro", "daily"];
 
 export type PushStatus = "queued" | "sending" | "sent" | "skipped" | "failed" | "expired";
 
@@ -57,8 +57,10 @@ export interface PushMessageInput {
   data?: Record<string, string>;
   /** Bypasses quiet hours (the customer is waiting for it). */
   urgent?: boolean;
-  /** Not worth showing after this many seconds (also sent as the push TTL). */
+  /** Not worth showing after this many seconds (also sent as the push TTL). Counted from `sendAfter` when set. */
   ttlSec?: number;
+  /** Send at this time (ISO), not now. Quiet hours still apply at that time. */
+  sendAfter?: string;
   /** Replaces an older notification with the same tag on the phone (chat per session, live per live). */
   tag?: string;
   /** Show in the in-app inbox. */

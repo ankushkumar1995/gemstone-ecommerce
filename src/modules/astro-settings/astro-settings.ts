@@ -130,7 +130,7 @@ export interface CallSettings {
 export const DEFAULT_CALLS: CallSettings = { voice: true, video: true, ringSec: 45, joinSec: 60, reconnectSec: 60, record: true, recordDays: 30, freeOffer: false };
 export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
 export const DEFAULT_LONGEVITY: LongevitySettings = { enabled: true, minAge: 18, showHealthAge: true, showAstroLink: true };
-export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro";
+export type PushGroup = "live" | "reminders" | "chat" | "wallet" | "orders" | "astro" | "daily";
 export interface PushSettings {
   /** Master switch: off = nothing is sent (the in-app inbox still fills). */
   enabled: boolean;
@@ -326,7 +326,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   calls: DEFAULT_CALLS,
   push: {
     enabled: true,
-    groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true },
+    groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
     quietStart: "22:00",
     quietEnd: "08:00",
     liveDailyCap: 5,
@@ -434,7 +434,7 @@ export const astroSettingsSchema = z.object({
   }),
   push: z.object({
     enabled: z.boolean(),
-    groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean(), astro: z.boolean().default(true) }),
+    groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean(), astro: z.boolean().default(true), daily: z.boolean().default(true) }),
     quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24 hour)"),
     quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24 hour)"),
     liveDailyCap: z.number().int().min(0).max(50),

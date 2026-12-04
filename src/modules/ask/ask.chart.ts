@@ -61,10 +61,13 @@ const ageOf = (dob: string, now = new Date()) => {
   return a >= 0 && a < 120 ? a : null;
 };
 
-export function chartFacts(p: AskProfile, now = new Date()): ChartFacts | null {
+export interface NatalChart { k: KundliResult; utc: Date; timeKnown: boolean; placeKnown: boolean }
+
+/** The birth chart from saved birth details (IST). The place falls back to Delhi when it is not in the city list (then the lagna is not used). */
+export function natalChart(p: Pick<AskProfile, "dob" | "birthTime" | "timeAccuracy" | "birthPlace">): NatalChart | null {
   const timeKnown = p.timeAccuracy !== "unknown";
   // Place: the city list knows "Noida", not always "Noida, Uttar Pradesh, India".
-  const place = [p.birthPlace, p.birthPlace.split(",")[0] ?? ""].map((s) => s.trim()).filter(Boolean);
+  const place = [p.birthPlace ?? "", (p.birthPlace ?? "").split(",")[0] ?? ""].map((s) => s.trim()).filter(Boolean);
   let resolved: ReturnType<typeof resolveBirth> | null = null;
   for (const pl of place) { const r = resolveBirth({ date: p.dob, time: p.birthTime, place: pl }); if (!("error" in r)) { resolved = r; break; } }
   const placeKnown = !!resolved && !("error" in resolved);
@@ -80,6 +83,13 @@ export function chartFacts(p: AskProfile, now = new Date()): ChartFacts | null {
   if (Number.isNaN(utc.getTime())) return null;
   let k: KundliResult;
   try { k = computeKundli({ date: utc, latitude: lat, longitude: lon }); } catch { return null; }
+  return { k, utc, timeKnown, placeKnown };
+}
+
+export function chartFacts(p: AskProfile, now = new Date()): ChartFacts | null {
+  const c = natalChart(p);
+  if (!c) return null;
+  const { k, utc, timeKnown, placeKnown } = c;
 
   const showLagna = timeKnown && placeKnown;
   const base = showLagna ? k.ascendant.rashiIndex : k.moonSign.rashiIndex;

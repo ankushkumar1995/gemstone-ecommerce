@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
 const schema = z.object({
-  groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean(), astro: z.boolean() }).partial().optional(),
+  groups: z.object({ live: z.boolean(), reminders: z.boolean(), chat: z.boolean(), wallet: z.boolean(), orders: z.boolean(), astro: z.boolean(), daily: z.boolean() }).partial().optional(),
   quiet: z.object({ enabled: z.boolean(), start: hm, end: hm }).partial().optional(),
 });
 

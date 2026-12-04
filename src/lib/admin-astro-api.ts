@@ -18,6 +18,9 @@ import type { RemedyRules, RemedySale, RemedyStats } from "@/modules/remedies/re
 import type { PushRowView } from "@/modules/push/push.types";
 import type { AskAdminRow, AskAdminStats } from "@/modules/ask/ask.admin";
 import type { AskSettings } from "@/modules/ask/ask.settings";
+import type { RashifalAdminStats } from "@/modules/rashifal/rashifal.service";
+import type { RashifalSettings } from "@/modules/rashifal/rashifal.settings";
+import type { RashifalView } from "@/modules/rashifal/rashifal.types";
 import type {
   AgreementAcceptance, AgreementExtension, AgreementGateInfo, AgreementListItem, AgreementVersion, SignatureRow, SignedCopy,
 } from "@/modules/agreements/agreement.types";
@@ -220,4 +223,13 @@ export const askAdminApi = {
   saveSettings: (s: Partial<AskSettings>) => request<AskSettings>("/api/v1/admin/ask/settings", json("PATCH", s)),
   review: (id: string, status: "ok" | "bad", note: string) => request<AskAdminRow>(`/api/v1/admin/ask/${encodeURIComponent(id)}`, json("PATCH", { status, note })),
   remove: (id: string) => request<{ ok: true }>(`/api/v1/admin/ask/${encodeURIComponent(id)}`, json("DELETE")),
+};
+
+/* ---------- Daily rashifal ---------- */
+export type { RashifalAdminStats, RashifalSettings, RashifalView };
+export const rashifalAdminApi = {
+  stats: () => request<RashifalAdminStats>("/api/v1/admin/rashifal"),
+  preview: (f: { customerId?: string; phone?: string; lang?: "en" | "hi" | "hinglish" }) => request<RashifalView & { facts: string }>("/api/v1/admin/rashifal", json("POST", f)),
+  settings: () => request<{ settings: RashifalSettings; defaults: RashifalSettings; aiConfigured: boolean }>("/api/v1/admin/rashifal/settings"),
+  saveSettings: (s: Partial<RashifalSettings>) => request<RashifalSettings>("/api/v1/admin/rashifal/settings", json("PATCH", s)),
 };

@@ -205,7 +205,7 @@ export function AstroSettingsForm() {
           <Toggle checked={s.push.enabled} onChange={(v) => set("push", { ...s.push, enabled: v })} label="Send push notifications" />
         </div>
         <div className="flex flex-wrap gap-6">
-          {([["live", "Astrologer went live"], ["reminders", "\"Remind me\" lives"], ["chat", "Chat, your turn"], ["wallet", "Low balance"], ["orders", "Orders & bookings"], ["astro", "Gochar (planet) alerts"]] as const).map(([k, label]) => (
+          {([["live", "Astrologer went live"], ["reminders", "\"Remind me\" lives"], ["chat", "Chat, your turn"], ["wallet", "Low balance"], ["orders", "Orders & bookings"], ["astro", "Gochar (planet) alerts"], ["daily", "Daily rashifal (Aaj ka din)"]] as const).map(([k, label]) => (
             <Toggle key={k} checked={s.push.groups[k]} onChange={(v) => set("push", { ...s.push, groups: { ...s.push.groups, [k]: v } })} label={label} />
           ))}
         </div>

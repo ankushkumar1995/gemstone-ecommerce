@@ -3,7 +3,7 @@
  *   Header: Authorization: Bearer <CRON_SECRET>
  *   Releases seats of expired pay-online pooja holds (after asking Razorpay)
  *   and settles any that were actually paid. Also chats, lives, the earnings ledger,
- *   weekly payouts, referral bonuses and remedy commissions. Run every 5 minutes.
+ *   weekly payouts, referral bonuses, remedy commissions and the morning rashifal push. Run every 5 minutes.
  * Disabled (404) when CRON_SECRET is not set.
  */
 import crypto from "node:crypto";
@@ -41,14 +41,17 @@ export async function POST(request: NextRequest) {
   // Gochar alerts (Shani, Guru, Rahu... changing house) a few days ahead; at most hourly.
   const { gocharService } = await import("@/modules/gochar");
   const gochar = await gocharService.sweep().catch(() => null);
+  // Daily rashifal: from 03:00 IST write today's words and queue each "Aaj ka din" push for its time.
+  const { rashifalService } = await import("@/modules/rashifal");
+  const rashifal = await rashifalService.sweep().catch(() => null);
   // Lives (and their billed video recorders) do not need Razorpay.
   const lives = await sweepLives().catch(() => ({ checked: -1 }));
-  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives, gochar });
+  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives, gochar, rashifal });
   const pooja = await poojaPaymentService.sweepExpiredHolds(fetchOrderPayments);
   const orders = await sweepExpiredOrderHolds(fetchOrderPayments);
   const consultations = await sweepConsultations().catch(() => ({ checked: -1 }));
   const ledger = await earningsService.reconcile().catch(() => null);
   const weeklyPayouts = await earningsService.runWeekly(false).catch(() => null);
   const referrals = await referralService.sweep().catch(() => null);
-  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push, gochar });
+  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push, gochar, rashifal });
 }

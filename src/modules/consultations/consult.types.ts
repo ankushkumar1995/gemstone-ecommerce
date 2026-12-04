@@ -31,7 +31,9 @@ export type ConsultStatus = "requested" | "active" | "ended" | "declined" | "mis
 export type ConsultRole = "customer" | "astrologer";
 export type EndReason =
   | "customer" | "astrologer" | "low_balance" | "customer_left" | "astrologer_left" | "no_reply"
-  | "declined" | "missed" | "cancelled" | "admin" | "insufficient" | "not_connected";
+  | "declined" | "missed" | "cancelled" | "admin" | "insufficient" | "not_connected"
+  /** A booked session used all its booked minutes (and the customer did not continue). */
+  | "slot_over";
 export type ConsultChannel = "chat" | "call" | "video";
 export const isCall = (c: ConsultChannel | undefined) => c === "call" || c === "video";
 /** Who is in the call room, as last seen by the server in LiveKit. */
@@ -110,6 +112,12 @@ export interface ConsultSession {
   pausedMs?: number;
   media?: CallMedia | null;
   recording?: CallRecording | null;
+  /** Booked appointments: the booking, the minutes already paid with it, and whether to go on per minute after them. */
+  appointmentId?: string | null;
+  prepaidMinutes?: number;
+  extend?: boolean;
+  /** Unused booked minutes given back when the session ended on the astrologer's side. */
+  prepaidUnusedRefundPaise?: number;
   version: number;
 }
 

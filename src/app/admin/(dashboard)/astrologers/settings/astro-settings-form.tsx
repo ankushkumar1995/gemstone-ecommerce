@@ -67,6 +67,37 @@ export function AstroSettingsForm() {
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Calls run on LiveKit (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET). Billing starts only when both are connected and uses each astrologer&apos;s call and video rates. Video calls record sound only. Recordings stay in the private bucket and only admins can play them; every play is logged.</p>
       </Card>
       <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Booked appointments</p>
+          <Toggle checked={s.appointments.enabled} onChange={(v) => set("appointments", { ...s.appointments, enabled: v })} label="Customers can book a time" />
+        </div>
+        <div className="space-y-2">
+          <p className="text-xs font-medium" style={{ color: "var(--a-muted)" }}>Lengths astrologers may offer</p>
+          <div className="flex flex-wrap gap-2">
+            {([15, 30, 45, 60, 90] as const).map((m) => {
+              const on = s.appointments.durations.includes(m);
+              return <button key={m} type="button" aria-pressed={on} onClick={() => set("appointments", { ...s.appointments, durations: on ? s.appointments.durations.filter((x) => x !== m) : [...s.appointments.durations, m].sort((a, b) => a - b) })} className="rounded-full border px-3 py-1 text-sm" style={{ borderColor: on ? "var(--a-gold)" : "var(--a-border)", background: on ? "var(--a-gold-soft)" : "transparent", color: "var(--a-fg)" }}>{m} min</button>;
+            })}
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Book at least (hours ahead)" value={s.appointments.minNoticeHours} onChange={(n) => set("appointments", { ...s.appointments, minNoticeHours: n })} />
+          <Num label="Book up to (days ahead)" value={s.appointments.maxDaysAhead} onChange={(n) => set("appointments", { ...s.appointments, maxDaysAhead: n })} />
+          <Num label="Free gap after each booking (min)" hint="Rounded up to 15 minutes" value={s.appointments.bufferMin} onChange={(n) => set("appointments", { ...s.appointments, bufferMin: n })} />
+          <Num label="Free cancel or move until (hours before)" hint="Also free within 10 min of booking if the start is over an hour away" value={s.appointments.freeCancelHours} onChange={(n) => set("appointments", { ...s.appointments, freeCancelHours: n })} />
+          <Num label="Refund on a late cancel (%)" hint="The astrologer is paid on the rest" value={s.appointments.lateCancelRefundPct} onChange={(n) => set("appointments", { ...s.appointments, lateCancelRefundPct: n })} />
+          <Num label="Moves allowed per booking" value={s.appointments.rescheduleLimit} onChange={(n) => set("appointments", { ...s.appointments, rescheduleLimit: n })} />
+          <Num label="Join opens (min before)" value={s.appointments.joinEarlyMin} onChange={(n) => set("appointments", { ...s.appointments, joinEarlyMin: n })} />
+          <Num label="No-show after (min)" hint="Astrologer absent: full refund" value={s.appointments.noShowMin} onChange={(n) => set("appointments", { ...s.appointments, noShowMin: n })} />
+          <Num label="Refund when the customer does not come (%)" value={s.appointments.customerNoShowRefundPct} onChange={(n) => set("appointments", { ...s.appointments, customerNoShowRefundPct: n })} />
+          <Num label="Stop instant chats before a booking (min)" value={s.appointments.guardMin} onChange={(n) => set("appointments", { ...s.appointments, guardMin: n })} />
+          <Num label="Upcoming bookings per customer" value={s.appointments.maxActivePerCustomer} onChange={(n) => set("appointments", { ...s.appointments, maxActivePerCustomer: n })} />
+          <Field label="Reminders (minutes before, comma separated)"><AdminInput value={s.appointments.reminderMin.join(", ")} onChange={(e) => set("appointments", { ...s.appointments, reminderMin: e.target.value.split(/[\s,]+/).map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 5) })} /></Field>
+        </div>
+        <Toggle checked={s.appointments.allowExtend} onChange={(v) => set("appointments", { ...s.appointments, allowExtend: v })} label="Customers may continue after the booked time at the per-minute rate (when the astrologer is free)" />
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Price = the astrologer&apos;s per-minute rate × the length, paid from the wallet when booking. Commission is the same as for instant chats. Each astrologer turns bookings on and picks channels and lengths on their Schedule page.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
         <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Onboarding & moderation</p>
         <div className="flex flex-wrap gap-6">
           <Toggle checked={s.requireKycForApproval} onChange={(v) => set("requireKycForApproval", v)} label="Require verified KYC to approve / go online" />

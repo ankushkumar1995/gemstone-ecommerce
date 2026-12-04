@@ -44,14 +44,17 @@ export async function POST(request: NextRequest) {
   // Daily rashifal: from 03:00 IST write today's words and queue each "Aaj ka din" push for its time.
   const { rashifalService } = await import("@/modules/rashifal");
   const rashifal = await rashifalService.sweep().catch(() => null);
+  // Booked appointments: no-shows, unfinished payments, refunds and payouts that still need doing.
+  const { appointmentService } = await import("@/modules/appointments");
+  const appointments = await appointmentService.sweep().catch(() => null);
   // Lives (and their billed video recorders) do not need Razorpay.
   const lives = await sweepLives().catch(() => ({ checked: -1 }));
-  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives, gochar, rashifal });
+  if (!razorpayConfigured()) return jsonOk({ skipped: "razorpay not configured", remedies, push, lives, gochar, rashifal, appointments });
   const pooja = await poojaPaymentService.sweepExpiredHolds(fetchOrderPayments);
   const orders = await sweepExpiredOrderHolds(fetchOrderPayments);
   const consultations = await sweepConsultations().catch(() => ({ checked: -1 }));
   const ledger = await earningsService.reconcile().catch(() => null);
   const weeklyPayouts = await earningsService.runWeekly(false).catch(() => null);
   const referrals = await referralService.sweep().catch(() => null);
-  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push, gochar, rashifal });
+  return jsonOk({ pooja, orders, consultations, lives, ledger, weeklyPayouts, referrals, remedies, push, gochar, rashifal, appointments });
 }

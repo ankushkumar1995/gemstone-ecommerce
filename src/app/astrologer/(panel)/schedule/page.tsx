@@ -6,15 +6,16 @@
  * public profile (never the reason). The server re-checks every rule:
  * start before end, no overlaps, max 4 slots a day, leaves not overlapping.
  *
- * Scheduled (pre-booked) appointments come with the consultation engine.
+ * Booked appointments (settings below) are only offered inside these hours and never on leave days.
  */
 
 import { useState } from "react";
-import { CalendarClock, CalendarOff, Clock, Plus, Trash2, X } from "lucide-react";
+import { CalendarOff, Clock, Plus, Trash2, X } from "lucide-react";
 import { AdminButton, AdminInput, Card, PageHeader, StatsSkeleton, Toggle, useAdminToast } from "@/app/admin/_components";
 import { partnerApi } from "@/lib/astrologer-api";
 import type { AstrologerLeave, AvailabilitySlot } from "@/modules/astrologers/astrologer.types";
 import { usePartner } from "../../_components/partner-context";
+import { BookingPrefs } from "./booking-prefs";
 
 const MAX_SLOTS = 4;
 /** Monday first, mapped to the stored day index (0 = Sunday). */
@@ -159,10 +160,7 @@ export default function SchedulePage() {
             {err && <p className="text-xs text-rose-700">Fix your weekly hours first.</p>}
           </Card>
 
-          <Card className="p-5">
-            <p className="flex items-center gap-2 font-semibold" style={{ color: "var(--a-fg)" }}><CalendarClock size={16} /> Scheduled bookings</p>
-            <p className="mt-1 text-sm" style={{ color: "var(--a-muted)" }}>Pre-booked appointments are coming soon, together with live consultations.</p>
-          </Card>
+          <BookingPrefs hasHours={(me.availability?.length ?? 0) > 0} rates={me.rates} />
         </div>
       </div>
     </div>

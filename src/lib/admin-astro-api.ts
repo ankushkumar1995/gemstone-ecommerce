@@ -23,6 +23,7 @@ import type { RashifalSettings } from "@/modules/rashifal/rashifal.settings";
 import type { RashifalView } from "@/modules/rashifal/rashifal.types";
 import type { DreamSettings } from "@/modules/dreams/dream.settings";
 import type { DreamView } from "@/modules/dreams/dream.service";
+import type { AppointmentView } from "@/modules/appointments/appointment.service";
 import type {
   AgreementAcceptance, AgreementExtension, AgreementGateInfo, AgreementListItem, AgreementVersion, SignatureRow, SignedCopy,
 } from "@/modules/agreements/agreement.types";
@@ -247,4 +248,13 @@ export const dreamAdminApi = {
   remove: (id: string) => request<{ ok: true }>(`/api/v1/admin/dreams/${encodeURIComponent(id)}`, json("DELETE")),
   settings: () => request<{ settings: DreamSettings; defaults: DreamSettings; aiConfigured: boolean }>("/api/v1/admin/dreams/settings"),
   saveSettings: (s: Partial<DreamSettings>) => request<DreamSettings>("/api/v1/admin/dreams/settings", json("PATCH", s)),
+};
+
+/* ---------- Booked appointments ---------- */
+export type AdminAppointment = AppointmentView & { customerId: string; paid: { cashPaise: number; promoPaise: number }; settledAt: string | null; reschedules: { from: string; to: string; at: string; by: string }[]; sessionIds: string[] };
+export type AdminAppointmentStats = { byStatus: Record<string, number>; total: number; grossPaise: number; refundPaise: number };
+export const appointmentAdminApi = {
+  list: (f: { status?: string; astrologerId?: string; before?: string } = {}) =>
+    request<{ items: AdminAppointment[]; nextBefore: string | null; stats: AdminAppointmentStats | null }>(`/api/v1/admin/appointments?${qs({ status: f.status, astrologerId: f.astrologerId, before: f.before })}`),
+  cancel: (id: string, reason: string) => request<AppointmentView>(`/api/v1/admin/appointments/${encodeURIComponent(id)}`, json("POST", { action: "cancel", reason })),
 };

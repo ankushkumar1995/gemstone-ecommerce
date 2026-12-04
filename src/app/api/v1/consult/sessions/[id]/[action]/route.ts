@@ -63,6 +63,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const r = await consultService.end(w.value, id);
       return r.ok ? jsonOk({ session: r.value }) : jsonError(r.error);
     }
+    case "extend": {
+      // Booked session: go on after the booked minutes at the per-minute rate.
+      if (!w.value.customerId) return jsonError(AppErrors.forbidden("Only the customer can continue a booked session"));
+      const r = await consultService.extend(w.value.customerId, id);
+      return r.ok ? jsonOk({ session: r.value }) : jsonError(r.error);
+    }
     case "cancel": {
       if (!w.value.customerId) return jsonError(AppErrors.forbidden("Only the customer can cancel a request"));
       const r = await consultService.cancel(w.value.customerId, id);

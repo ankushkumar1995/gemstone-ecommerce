@@ -11,7 +11,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Gem, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, FileCheck2, X, BellRing, MessagesSquare, History, CalendarDays,
+  Gem, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, FileCheck2, X, BellRing, MessagesSquare, History, CalendarDays, CalendarClock,
   IndianRupee, Landmark, Star, Users, Gauge, Bell, LifeBuoy, ShoppingBag, BadgePercent, ListOrdered, MessageSquareReply,
   HeartPulse, Smartphone, Radio, Heart, BarChart3, Receipt, Gift, FileSignature, Lock, Ban, type LucideIcon,
 } from "lucide-react";
@@ -38,7 +38,8 @@ export const NAV: { title: string; items: PartnerNavItem[] }[] = [
       { label: "Free follow-ups", href: "/astrologer/follow-ups", icon: MessageSquareReply },
       { label: "Go live", href: "/astrologer/live", icon: Radio },
       { label: "Sessions history", href: "/astrologer/sessions", icon: History },
-      { label: "Schedule", href: "/astrologer/schedule", icon: CalendarDays },
+      { label: "Appointments", href: "/astrologer/appointments", icon: CalendarClock },
+  { label: "Schedule", href: "/astrologer/schedule", icon: CalendarDays },
     ],
   },
   {

@@ -86,6 +86,8 @@ export interface AstroProgramSettings {
   face: PalmSettings;
   /** Paid voice and video consultation calls (LiveKit). */
   calls: CallSettings;
+  /** Booked appointments with astrologers. */
+  appointments: AppointmentSettings;
   /** Life expectancy (longevity) calculator in the app and on the website. */
   longevity: LongevitySettings;
   updatedAt?: string;
@@ -112,8 +114,43 @@ export interface PalmSettings {
   /** Used when the reading model is busy or down. */
   fallbackModel: string;
 }
-export interface CallSettings {
-  /** Voice calls on / off for everyone (astrologers still switch their own channel). */
+/**
+ * Booked appointments (a fixed time with an astrologer, paid in advance from
+ * the wallet). The astrologer opts in and picks channels and lengths; these
+ * are the platform rules every booking follows.
+ */
+export interface AppointmentSettings {
+  enabled: boolean;
+  /** Lengths an astrologer may offer (minutes). */
+  durations: number[];
+  /** Booking must be at least this far ahead. */
+  minNoticeHours: number;
+  /** How far ahead customers can book. */
+  maxDaysAhead: number;
+  /** Free gap kept after every booking (minutes, rounded up to 15). */
+  bufferMin: number;
+  /** Customer can cancel or reschedule for free up to this many hours before. */
+  freeCancelHours: number;
+  /** Customer cancels later than that: this % comes back (the rest goes to the astrologer after commission). */
+  lateCancelRefundPct: number;
+  /** Times a customer may move one booking. */
+  rescheduleLimit: number;
+  /** The join button opens this many minutes before the start. */
+  joinEarlyMin: number;
+  /** Someone who has not joined this many minutes after the start is a no-show. */
+  noShowMin: number;
+  /** Customer did not come: this % comes back to them (the astrologer is paid on the rest). */
+  customerNoShowRefundPct: number;
+  /** Instant chats and calls stop this many minutes before a booking, so the astrologer is free. */
+  guardMin: number;
+  /** Upcoming bookings one customer may hold at once. */
+  maxActivePerCustomer: number;
+  /** After the booked minutes the customer may continue at the per-minute rate (if the astrologer is free). */
+  allowExtend: boolean;
+  /** Push reminders, minutes before the start. */
+  reminderMin: number[];
+}
+export interface CallSettings {  /** Voice calls on / off for everyone (astrologers still switch their own channel). */
   voice: boolean;
   video: boolean;
   /** How long the astrologer's panel rings before the request is missed. */
@@ -129,6 +166,7 @@ export interface CallSettings {
   /** The first-chat free minutes also apply to a first call. */
   freeOffer: boolean;
 }
+export const DEFAULT_APPOINTMENTS: AppointmentSettings = { enabled: true, durations: [15, 30, 60], minNoticeHours: 2, maxDaysAhead: 14, bufferMin: 10, freeCancelHours: 12, lateCancelRefundPct: 50, rescheduleLimit: 1, joinEarlyMin: 5, noShowMin: 10, customerNoShowRefundPct: 50, guardMin: 10, maxActivePerCustomer: 5, allowExtend: true, reminderMin: [1440, 60, 5] };
 export const DEFAULT_CALLS: CallSettings = { voice: true, video: true, ringSec: 45, joinSec: 60, reconnectSec: 60, record: true, recordDays: 30, freeOffer: false };
 export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
 export const DEFAULT_FACE: PalmSettings = { ...DEFAULT_PALM };
@@ -328,6 +366,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   palm: DEFAULT_PALM,
   face: DEFAULT_FACE,
   calls: DEFAULT_CALLS,
+  appointments: DEFAULT_APPOINTMENTS,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
@@ -451,8 +490,24 @@ export const astroSettingsSchema = z.object({
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
   }),
-  calls: z.object({
-    voice: z.boolean(),
+  appointments: z.object({
+    enabled: z.boolean(),
+    durations: z.array(z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60), z.literal(90)])).min(1).max(5),
+    minNoticeHours: z.number().int().min(0).max(72),
+    maxDaysAhead: z.number().int().min(1).max(60),
+    bufferMin: z.number().int().min(0).max(60),
+    freeCancelHours: z.number().int().min(0).max(72),
+    lateCancelRefundPct: z.number().int().min(0).max(100),
+    rescheduleLimit: z.number().int().min(0).max(5),
+    joinEarlyMin: z.number().int().min(0).max(30),
+    noShowMin: z.number().int().min(5).max(30),
+    customerNoShowRefundPct: z.number().int().min(0).max(100),
+    guardMin: z.number().int().min(0).max(60),
+    maxActivePerCustomer: z.number().int().min(1).max(20),
+    allowExtend: z.boolean(),
+    reminderMin: z.array(z.number().int().min(1).max(2880)).max(5),
+  }),
+  calls: z.object({    voice: z.boolean(),
     video: z.boolean(),
     ringSec: z.number().int().min(15).max(180),
     joinSec: z.number().int().min(20).max(300),
@@ -512,6 +567,7 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   palm: { ...DEFAULT_PALM, ...(stored?.palm ?? {}) },
   face: { ...DEFAULT_FACE, ...(stored?.face ?? {}) },
   calls: { ...DEFAULT_CALLS, ...(stored?.calls ?? {}) },
+  appointments: { ...DEFAULT_APPOINTMENTS, ...(stored?.appointments ?? {}) },
   push: { ...DEFAULT_ASTRO_SETTINGS.push, ...(stored?.push ?? {}), groups: { ...DEFAULT_ASTRO_SETTINGS.push.groups, ...(stored?.push?.groups ?? {}) } },
 });
 

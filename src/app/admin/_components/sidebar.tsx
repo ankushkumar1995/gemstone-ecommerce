@@ -103,6 +103,7 @@ const groups: NavGroup[] = [
     items: [
       { label: "Astrologers", href: "/admin/astrologers", icon: Sparkles },
       { label: "Consultations", href: "/admin/consultations", icon: MessageSquare },
+      { label: "Appointments", href: "/admin/appointments", icon: CalendarClock },
       { label: "Live Sessions", href: "/admin/live", icon: Activity },
       { label: "Ask AstroUnkle", href: "/admin/ask", icon: Sparkles },
       { label: "Daily Rashifal", href: "/admin/rashifal", icon: Sun },

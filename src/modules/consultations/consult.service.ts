@@ -120,8 +120,13 @@ async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSessi
     const slotStart = start + k * 60_000;
     if (slotStart > until || slotStart >= present) break;
     const ratePaise = Math.round(cur.rate * 100);
+    const prepaid = cur.prepaidMinutes ?? 0;
+    // Booked session: the booked minutes are over and the customer did not choose to go on.
+    if (prepaid > 0 && k >= prepaid && !cur.extend) return (await endSession(cur, "slot_over", "System", new Date(slotStart).toISOString())) ?? cur;
     let paid = 0, free = 0;
     if (k < cur.freeMinutes) free = 1;
+    // Paid with the booking already: counted as charged, no wallet debit.
+    else if (k < prepaid) paid = ratePaise;
     else {
       const w = await wallet();
       const r = await w.charge(cur.customerId, `consult:${cur.id}:m${k}`, ratePaise, cur.id, `${LABEL[cur.channel] ?? "Chat"} with ${cur.astrologer.name} · minute ${k + 1}`);
@@ -141,8 +146,10 @@ async function bill(s: ConsultSession, until = Date.now()): Promise<ConsultSessi
   // Low-balance flag: less than 2 minutes of money left (free minutes count as money).
   // Re-checked only when a minute was just counted (the balance only drops then).
   if (cur.minutesCharged === before) return cur;
+  // A booked session that will not go on past its minutes never runs low.
+  if ((cur.prepaidMinutes ?? 0) > 0 && !cur.extend) return cur;
   const bal = await balancePaise(cur.customerId);
-  const freeLeft = Math.max(0, cur.freeMinutes - cur.minutesCharged);
+  const freeLeft = Math.max(0, cur.freeMinutes + (cur.prepaidMinutes ?? 0) - cur.minutesCharged);
   const low = freeLeft < 2 && bal < Math.round(cur.rate * 100) * (2 - freeLeft);
   if (low !== cur.lowBalance) {
     cur = (await bumpVersion(cur.id, { lowBalance: low })) ?? cur;
@@ -164,7 +171,10 @@ const END_TEXT: Record<EndReason, string> = {
   no_reply: "Chat ended: the astrologer did not reply in time. You were not charged.", declined: "The astrologer could not take this chat.",
   missed: "The astrologer did not respond.", cancelled: "Request cancelled.", admin: "Chat ended by AstroUnkle support.", insufficient: "Not enough wallet balance to start.",
   not_connected: "The call could not connect. You were not charged.",
+  slot_over: "Your booked time is over. Thank you.",
 };
+/** Ends where the unused booked minutes stay with the astrologer (the customer chose to stop or left). Any other end gives them back. */
+const CUSTOMER_SIDE: EndReason[] = ["customer", "customer_left", "slot_over", "low_balance"];
 /** Same words for a call: "chat" becomes "call". */
 function endText(reason: EndReason, channel: ConsultChannel | undefined): string {
   const t = END_TEXT[reason];
@@ -174,9 +184,20 @@ function endText(reason: EndReason, channel: ConsultChannel | undefined): string
 async function endSession(s: ConsultSession, reason: EndReason, actor: string, at = nowIso()): Promise<ConsultSession | null> {
   // Final bill up to now (only minutes that already started are charged).
   let cur = s;
-  if (cur.status === "active" && reason !== "low_balance") cur = await bill(cur, Date.parse(at));
+  // Not for low balance or a used-up booking: those already come from billing (and would loop back into it).
+  if (cur.status === "active" && reason !== "low_balance" && reason !== "slot_over") cur = await bill(cur, Date.parse(at));
   if (cur.status !== "active" && cur.status !== "requested") return cur;
   const status: ConsultSession["status"] = cur.status === "requested" ? (reason === "declined" ? "declined" : reason === "missed" ? "missed" : "cancelled") : "ended";
+  // Booked session that really started: unused booked minutes either stay with the astrologer (customer's side) or go back.
+  const prepaid = cur.prepaidMinutes ?? 0;
+  let unusedRefund = 0;
+  if (prepaid > 0 && status === "ended" && cur.minutesCharged > 0) {
+    const unused = Math.max(0, prepaid - cur.minutesCharged) * Math.round(cur.rate * 100);
+    if (unused > 0) {
+      if (CUSTOMER_SIDE.includes(reason)) cur = { ...cur, chargedPaise: cur.chargedPaise + unused };
+      else unusedRefund = unused;
+    }
+  }
   // Paid minutes after commission, plus what the platform pays for free (offer) minutes.
   const freePay = cur.freeUsed > 0 && (cur.freePayPct ?? 0) > 0
     ? cur.freeUsed * Math.floor((Math.round(cur.rate * 100) * (100 - cur.commissionPct) * (cur.freePayPct ?? 0)) / 10_000)
@@ -185,9 +206,17 @@ async function endSession(s: ConsultSession, reason: EndReason, actor: string, a
   const done = await cas(cur.id, [cur.status], {
     status, endReason: reason, endedAt: at, openAstro: null, openCustomer: null,
     earningPaise: earning, platformPaise: cur.chargedPaise - earning,
+    ...(prepaid > 0 ? { chargedPaise: cur.chargedPaise, prepaidUnusedRefundPaise: unusedRefund } : {}),
   });
   if (!done) return get(cur.id);
-  await systemMessage(done, endText(reason, done.channel));
+  await systemMessage(done, unusedRefund > 0 ? `${endText(reason, done.channel)} The unused booked minutes (₹${unusedRefund / 100}) go back to the customer's wallet.` : endText(reason, done.channel));
+  // A booked session: the booking is told (completed, refund of unused minutes, or back to waiting if they never talked).
+  if (done.appointmentId) {
+    try {
+      const { appointmentService } = await import("@/modules/appointments");
+      await appointmentService.onSessionEnded({ id: done.id, appointmentId: done.appointmentId, minutesCharged: done.minutesCharged, endReason: done.endReason, prepaidUnusedRefundPaise: done.prepaidUnusedRefundPaise });
+    } catch { /* the appointment sweep catches up */ }
+  }
   // Calls: stop the recorder and close the room, so both phones hang up at once.
   if (isCall(done.channel)) await wrapUp(done).catch(() => undefined);
   await astrologerService.setBusy(done.astrologerId, null).catch(() => undefined);
@@ -318,6 +347,8 @@ export interface SessionView {
   tipPaise: number;
   /** Customer only: tip quick amounts (₹) while a tip can still be added, else null. */
   tipOptions: { presets: number[]; maxPaise: number } | null;
+  /** Booked appointment: minutes paid with the booking, how many are left, and whether it goes on per minute after them. */
+  booking: { appointmentId: string; minutes: number; left: number; extend: boolean; canExtend: boolean } | null;
   version: number; msgSeq: number;
   serverNow: string;
 }
@@ -327,7 +358,13 @@ async function view(s: ConsultSession, role: ConsultRole): Promise<SessionView> 
   const now = Date.now();
   const bal = role === "customer" && OPEN.includes(s.status) ? await balancePaise(s.customerId) : null;
   const ratePaise = Math.round(s.rate * 100);
-  const freeLeft = Math.max(0, s.freeMinutes - s.minutesCharged);
+  const prepaid = s.prepaidMinutes ?? 0;
+  const freeLeft = Math.max(0, s.freeMinutes + prepaid - s.minutesCharged);
+  const prepaidLeft = Math.max(0, prepaid - s.minutesCharged);
+  // Asked only near the end of a booked session (it is a database read).
+  const canExtend = role === "customer" && prepaid > 0 && !s.extend && s.status === "active" && prepaidLeft <= 5 && s.appointmentId
+    ? await (await import("@/modules/appointments")).appointmentService.canExtend(s.astrologerId, s.appointmentId).catch(() => false)
+    : false;
   return {
     id: s.id, sessionNumber: s.sessionNumber, status: s.status, endReason: s.endReason, endText: s.endReason ? endText(s.endReason, s.channel) : null, role,
     channel: s.channel ?? "chat",
@@ -346,11 +383,13 @@ async function view(s: ConsultSession, role: ConsultRole): Promise<SessionView> 
     otherOnline: Boolean(s.lastSeen[other] && now - Date.parse(s.lastSeen[other]!) < PRESENT_MS),
     lowBalance: role === "customer" ? s.lowBalance : false,
     balancePaise: bal,
-    minutesLeft: bal === null ? null : freeLeft + (ratePaise > 0 ? Math.floor(bal / ratePaise) : 0),
+    // A booked session that ends with its booked time: what is left of that time, not the wallet.
+    minutesLeft: bal === null ? null : prepaid > 0 && !s.extend ? prepaidLeft : freeLeft + (ratePaise > 0 ? Math.floor(bal / ratePaise) : 0),
     rating: s.rating,
     canRate: role === "customer" && s.status === "ended" && !s.rating && s.minutesCharged > 0 && Date.now() - Date.parse(s.endedAt ?? s.requestedAt) < 7 * 86_400_000,
     tipPaise: s.tipPaise ?? 0,
     tipOptions: role === "customer" ? await tipOptionsFor(s) : null,
+    booking: prepaid > 0 && s.appointmentId ? { appointmentId: s.appointmentId, minutes: prepaid, left: prepaidLeft, extend: Boolean(s.extend), canExtend } : null,
     version: s.version, msgSeq: s.msgSeq,
     serverNow: new Date(now).toISOString(),
   };
@@ -398,6 +437,82 @@ async function touch(s: ConsultSession, role: ConsultRole): Promise<ConsultSessi
  * ============================================================ */
 
 export const consultService = {
+  /**
+   * Open the session of a booked appointment (both sides are in the waiting
+   * room). Starts active (nothing to accept); the booked minutes are already
+   * paid. Same booking + attempt → the same session (safe for both sides and retries).
+   */
+  async startBooked(b: {
+    appointmentId: string; attempt: number; channel: ConsultChannel; customerId: string; customerName: string;
+    astrologerId: string; astrologer: { name: string; photo: string | null; slug: string }; intake: ConsultSession["intake"]; question: string;
+    ratePaise: number; commissionPct: number; minutes: number;
+  }): Promise<Result<{ id: string }>> {
+    const { ConsultSessionModel } = await M();
+    const requestId = `appt:${b.appointmentId}:${b.attempt}`;
+    const again = out(await ConsultSessionModel.findOne({ requestId }).lean<Doc>());
+    if (again) return ok({ id: again.id });
+    const st = await astroSettingsService.get();
+    if (isCall(b.channel)) {
+      const { callsConfigured } = await import("@/core/livekit");
+      if (!callsConfigured()) return fail(AppErrors.validation("Calls are not available right now. Please contact support.", { reason: "CALLS_OFF" }));
+    }
+    // One open session per side: finish the other one first.
+    const openA = out(await ConsultSessionModel.findOne({ openAstro: b.astrologerId }).lean<Doc>());
+    if (openA) { const f = await sweepOne(openA); if (OPEN.includes(f.status)) return fail(AppErrors.conflict("The astrologer is finishing another session. Please wait a moment.", { reason: "OTHER_BUSY" })); }
+    const openC = out(await ConsultSessionModel.findOne({ openCustomer: b.customerId }).lean<Doc>());
+    if (openC) { const f = await sweepOne(openC); if (OPEN.includes(f.status)) return fail(AppErrors.conflict("The customer has another consultation open. It must end first.", { reason: "OPEN_CHAT", sessionId: f.id })); }
+    const now = new Date();
+    const at = now.toISOString();
+    const call = isCall(b.channel);
+    try {
+      const d = await ConsultSessionModel.create({
+        sessionNumber: `CS-${now.getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
+        requestId, channel: b.channel, status: "active",
+        customerId: b.customerId, customer: { name: b.customerName }, astrologerId: b.astrologerId, astrologer: b.astrologer,
+        intake: b.intake, question: b.question, rate: b.ratePaise / 100, commissionPct: b.commissionPct, freeMinutes: 0, freePayPct: 0,
+        openAstro: b.astrologerId, openCustomer: b.customerId,
+        requestedAt: at, expiresAt: at, acceptedAt: at, billFrom: call || st.billFromFirstReply ? null : at,
+        pausedMs: 0, media: call ? EMPTY_MEDIA : null, recording: null,
+        appointmentId: b.appointmentId, prepaidMinutes: b.minutes, extend: false, prepaidUnusedRefundPaise: 0,
+        lastSeen: { customer: at, astrologer: at }, typing: {}, read: {}, msgSeq: 0, reports: [], version: 1,
+      });
+      const s = out(d.toObject() as Doc)!;
+      await astrologerService.setBusy(b.astrologerId, s.id).catch(() => undefined);
+      await systemMessage(s, `Booked ${LABEL[s.channel].toLowerCase()} started: ${b.minutes} minutes, already paid.${call ? " The time starts when you are both connected." : st.billFromFirstReply ? " The time starts with the astrologer's first reply." : ""}`);
+      return ok({ id: s.id });
+    } catch (e) {
+      if (isDup(e, "requestId")) { const ex = out(await ConsultSessionModel.findOne({ requestId }).lean<Doc>()); if (ex) return ok({ id: ex.id }); }
+      if (isDup(e, "openAstro")) return fail(AppErrors.conflict("The astrologer is finishing another session. Please wait a moment.", { reason: "OTHER_BUSY" }));
+      if (isDup(e, "openCustomer")) return fail(AppErrors.conflict("The customer has another consultation open. It must end first.", { reason: "OPEN_CHAT" }));
+      if (isDup(e, "sessionNumber")) return fail(AppErrors.conflict("Please try again."));
+      throw e;
+    }
+  },
+
+  /** For the appointment sweep: has this session ended, and how. */
+  async sessionState(id: string): Promise<{ ended: boolean; minutesCharged: number; endReason: string | null; prepaidUnusedRefundPaise: number } | null> {
+    const s0 = await get(id);
+    if (!s0) return null;
+    const s = OPEN.includes(s0.status) ? await sweepOne(s0) : s0;
+    return { ended: !OPEN.includes(s.status), minutesCharged: s.minutesCharged, endReason: s.endReason, prepaidUnusedRefundPaise: s.prepaidUnusedRefundPaise ?? 0 };
+  },
+
+  /** Booked session: the customer goes on after the booked minutes at the per-minute rate. */
+  async extend(customerId: string, id: string): Promise<Result<SessionView>> {
+    const s = await get(id);
+    if (!s || s.customerId !== customerId) return fail(AppErrors.notFound("Chat not found"));
+    if (s.status !== "active" || !(s.prepaidMinutes ?? 0)) return fail(AppErrors.validation("This session cannot be continued."));
+    if (s.extend) return ok(await view(s, "customer"));
+    const { appointmentService } = await import("@/modules/appointments");
+    if (!s.appointmentId || !(await appointmentService.canExtend(s.astrologerId, s.appointmentId))) return fail(AppErrors.validation(`${s.astrologer.name} has another booking soon, so this session cannot go on. You can book another time.`, { reason: "NO_EXTEND" }));
+    const ratePaise = Math.round(s.rate * 100);
+    if ((await balancePaise(customerId)) < ratePaise * 2) return fail(AppErrors.validation(`Add money to your wallet to continue (₹${(ratePaise * 2) / 100} for 2 minutes).`, { reason: "LOW_BALANCE", needPaise: ratePaise * 2 }));
+    const done = await cas(id, ["active"], { extend: true });
+    if (!done) return fail(AppErrors.validation("This session already ended."));
+    await systemMessage(done, `The customer chose to continue after the booked time at ₹${s.rate}/min from the wallet.`);
+    return ok(await view(done, "customer"));
+  },
+
   /** Customer asks an online astrologer for a chat, a voice call or a video call. Idempotent on requestId. */
   async request(customerId: string, input: { astrologerId: string; requestId: string; question?: string; channel?: ConsultChannel }): Promise<Result<SessionView>> {
     const channel: ConsultChannel = input.channel ?? "chat";
@@ -437,6 +552,12 @@ export const consultService = {
       if (!g.allowed) return fail(AppErrors.conflict(`${a.displayName} has ${g.waiting} ${g.waiting === 1 ? "person" : "people"} waiting. Join the waitlist to get your turn.`, { reason: "QUEUE", waiting: g.waiting }));
     }
     if (await ConsultBlockModel.exists({ astrologerId: a.id, customerId })) return fail(AppErrors.validation(`${a.displayName} is not taking chats right now. Please try another astrologer.`, { reason: "OFFLINE" }));
+    {
+      // A booked appointment starts soon: keep the astrologer free for it.
+      const { appointmentService } = await import("@/modules/appointments");
+      const soon = await appointmentService.busyFor(a.id).catch(() => null);
+      if (soon) return fail(AppErrors.validation(`${a.displayName} has a booked session at ${new Date(soon.startAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}. Please book a time or try another astrologer.`, { reason: "BOOKED", startAt: soon.startAt }));
+    }
 
     const { customerService } = await import("@/modules/customers");
     const c = await customerService.getById(customerId);

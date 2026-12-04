@@ -4,6 +4,8 @@
  * Type-only imports from server modules keep this safe for client bundles.
  */
 
+import type { AppointmentPrefs, AppointmentView } from "@/modules/appointments/appointment.service";
+import type { AppointmentSettings } from "@/modules/astro-settings/astro-settings";
 import type { ApiResponse } from "@/core/http";
 import type { SelfAstrologer, PublicAstrologer, PublicListFilter } from "@/modules/astrologers/astrologer.types";
 import type { AstroIdentity } from "@/modules/astrologer-auth/astrologer-auth.service";
@@ -55,6 +57,16 @@ const json = (method: string, data?: unknown): RequestInit => ({ method, body: d
 
 export type { AstroReviewView };
 export const partnerApi = {
+  appointments: {
+    list: (scope: "upcoming" | "past", before?: string) =>
+      request<{ items: AppointmentView[]; nextBefore: string | null; summary: { upcoming: number; completed: number; noShow: number; cancelled: number; earned: number } }>(`/api/v1/astrologer/appointments?scope=${scope}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+    get: (id: string) => request<{ appointment: AppointmentView }>(`/api/v1/astrologer/appointments/${encodeURIComponent(id)}`),
+    join: (id: string) => request<{ appointment: AppointmentView }>(`/api/v1/astrologer/appointments/${encodeURIComponent(id)}`, json("POST", { action: "join" })),
+    cancel: (id: string, reason: string) => request<{ appointment: AppointmentView }>(`/api/v1/astrologer/appointments/${encodeURIComponent(id)}`, json("POST", { action: "cancel", reason })),
+    note: (id: string, note: string) => request<{ ok: true }>(`/api/v1/astrologer/appointments/${encodeURIComponent(id)}`, json("POST", { action: "note", note })),
+    prefs: () => request<{ prefs: AppointmentPrefs; platform: AppointmentSettings; callsOn: { call: boolean; video: boolean } }>("/api/v1/astrologer/appointments/prefs"),
+    savePrefs: (p: Partial<Omit<AppointmentPrefs, "channels">> & { channels?: Partial<AppointmentPrefs["channels"]> }) => request<{ prefs: AppointmentPrefs }>("/api/v1/astrologer/appointments/prefs", json("PUT", p)),
+  },
   reviews: {
     list: (filter: "all" | "unanswered" | "low", before?: string) =>
       request<{ reviews: AstroReviewView[]; nextBefore: string | null; summary: { avg: number; count: number; unanswered: number } }>(`/api/v1/astrologer/reviews?filter=${filter}${before ? `&before=${encodeURIComponent(before)}` : ""}`),

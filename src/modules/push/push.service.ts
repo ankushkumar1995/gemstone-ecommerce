@@ -183,6 +183,13 @@ async function staleIds(rows: Row[]): Promise<Set<string>> {
     const on = new Set((await coll.find({ _id: { $in: entryIds.map((x) => new mongoose.Types.ObjectId(x)) }, status: "offered" }).project({ _id: 1 }).toArray()).map((d) => String(d._id)));
     for (const r of rows) if (r.data.entryId && !on.has(r.data.entryId)) stale.add(r.id);
   }
+  // Booking reminders: only while the booking is still on, at the same time (it may have been cancelled or moved).
+  const apptIds = [...new Set(rows.filter((r) => r.data.apptReminder).map((r) => r.data.apptReminder))].filter((x) => /^[a-f0-9]{24}$/i.test(x));
+  if (apptIds.length) {
+    const { AppointmentModel } = await import("@/modules/appointments/appointment.model");
+    const live = new Map((await AppointmentModel.find({ _id: { $in: apptIds }, status: { $in: ["confirmed", "live"] } }).select("_id startAt").lean<{ _id: unknown; startAt: Date }[]>()).map((d) => [String(d._id), new Date(d.startAt).toISOString()]));
+    for (const r of rows) if (r.data.apptReminder && live.get(r.data.apptReminder) !== r.data.startAt) stale.add(r.id);
+  }
   return stale;
 }
 

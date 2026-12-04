@@ -95,7 +95,13 @@ export interface ConsultSession {
   earningPaise: number;
   platformPaise: number;
   lowBalance: boolean;
-  rating: { stars: number; text: string; at: string; status: "pending" | "approved" | "rejected" } | null;
+  rating: {
+    stars: number; text: string; at: string; status: "pending" | "approved" | "rejected";
+    /** The astrologer's public answer under the review. */
+    reply?: { text: string; at: string } | null;
+    /** The astrologer asked support to check this review. */
+    report?: { reason: string; at: string } | null;
+  } | null;
   /** Tips after the chat (100% to the astrologer). */
   tipPaise?: number;
   tips?: { requestId: string; amountPaise: number; at: string }[];

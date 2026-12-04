@@ -150,6 +150,8 @@ export function ConsultationsView() {
               <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: "var(--a-border)" }}>
                 <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Rating {s.rating.stars}/5 <Badge tone={s.rating.status === "pending" ? "gold" : s.rating.status === "approved" ? "green" : "muted"}>{s.rating.status}</Badge></p>
                 {s.rating.text && <p className="text-sm" style={{ color: "var(--a-fg)" }}>&ldquo;{s.rating.text}&rdquo;</p>}
+                {s.rating.reply && <p className="rounded-md px-2 py-1 text-xs" style={{ background: "var(--a-gold-soft)", color: "var(--a-fg)" }}><b>Astrologer replied:</b> {s.rating.reply.text}</p>}
+                {s.rating.report && <p className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-xs text-rose-900"><b>Astrologer asked to check:</b> {s.rating.report.reason} · {when(s.rating.report.at)}</p>}
                 <div className="flex gap-2">
                   {s.rating.status !== "approved" && <AdminButton onClick={async () => { await after(await astroAdminApi.consultations.review(s.id, true), "Review approved."); }}>Approve</AdminButton>}
                   {s.rating.status !== "rejected" && <AdminButton variant="outline" onClick={async () => { await after(await astroAdminApi.consultations.review(s.id, false), "Review hidden."); }}>Reject</AdminButton>}

@@ -9,7 +9,7 @@ import type { SelfAstrologer, PublicAstrologer, PublicListFilter } from "@/modul
 import type { AstroIdentity } from "@/modules/astrologer-auth/astrologer-auth.service";
 import type { OtpSendResult, PartnerAcceptanceView, PartnerAgreementState, SignedCopy } from "@/modules/agreements/agreement.types";
 import type { Announcement, PartnerNotification } from "@/modules/partner-notices/notice.types";
-import type { SessionView } from "@/modules/consultations/consult.service";
+import type { AstroReviewView, SessionView } from "@/modules/consultations/consult.service";
 import type { ConsultMessage } from "@/modules/consultations/consult.types";
 
 import type { LiveView } from "@/modules/live/live.service";
@@ -53,7 +53,14 @@ async function request<T>(url: string, init?: RequestInit, retried = false): Pro
 
 const json = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) });
 
+export type { AstroReviewView };
 export const partnerApi = {
+  reviews: {
+    list: (filter: "all" | "unanswered" | "low", before?: string) =>
+      request<{ reviews: AstroReviewView[]; nextBefore: string | null; summary: { avg: number; count: number; unanswered: number } }>(`/api/v1/astrologer/reviews?filter=${filter}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+    reply: (id: string, text: string) => request<{ review: AstroReviewView }>(`/api/v1/astrologer/reviews/${encodeURIComponent(id)}`, json("POST", { action: "reply", text })),
+    report: (id: string, reason: string) => request<{ review: AstroReviewView }>(`/api/v1/astrologer/reviews/${encodeURIComponent(id)}`, json("POST", { action: "report", reason })),
+  },
   auth: {
     apply: (data: unknown) => request<{ id: string; status: string }>("/api/v1/astrologer-auth/apply", json("POST", data)),
     login: (email: string, password: string) => request<{ astrologer: AstroIdentity }>("/api/v1/astrologer-auth/login", json("POST", { email, password })),

@@ -1,5 +1,5 @@
 /** Consultations (chat) module — public API (server-only). */
-export { consultService, sweepConsultations, maybeSweepConsultations, type SessionView } from "./consult.service";
+export { consultService, sweepConsultations, maybeSweepConsultations, type SessionView, type AstroReviewView } from "./consult.service";
 export { maskContacts } from "./consult.mask";
 export type { ConsultSession, ConsultMessage, ConsultCard, ConsultRole, ConsultStatus, EndReason, ConsultChannel } from "./consult.types";
 export { isCall } from "./consult.types";

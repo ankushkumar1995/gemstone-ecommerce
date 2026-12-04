@@ -58,7 +58,22 @@ async function request<T>(
   }
 }
 
+export interface PublicReviewView { id: string; authorName: string; rating: number; title?: string; body: string; verified: boolean; reply?: string; replyAt?: string; edited: boolean; createdAt: string }
+export interface MyReviewView { id: string; rating: number; title?: string; body: string; status: "pending" | "approved" | "rejected"; reply?: string }
+export interface ProductReviewsView {
+  summary: { avg: number; count: number; dist: [number, number, number, number, number] };
+  reviews: PublicReviewView[];
+  nextBefore: string | null;
+  me: { canReview: boolean; reason: "ok" | "not_bought" | "not_delivered" | null; mine: MyReviewView | null } | null;
+}
+
 export const customerApi = {
+  reviews: {
+    product: (productId: string, f: { before?: string; stars?: number; me?: boolean } = {}) =>
+      request<ProductReviewsView>(`/api/v1/reviews/product/${encodeURIComponent(productId)}?${new URLSearchParams({ ...(f.before ? { before: f.before } : {}), ...(f.stars ? { stars: String(f.stars) } : {}), ...(f.me ? { me: "1" } : {}) }).toString()}`),
+    save: (input: { productId: string; rating: number; title?: string; body: string }) => request<MyReviewView>("/api/v1/reviews", { method: "POST", body: JSON.stringify(input) }),
+    remove: (productId: string) => request<{ ok: true }>(`/api/v1/reviews/product/${encodeURIComponent(productId)}`, { method: "DELETE" }),
+  },
   register: (input: { name: string; email: string; password: string; phone?: string }) =>
     request<{ customer: CustomerPublic }>("/api/v1/account/register", {
       method: "POST",

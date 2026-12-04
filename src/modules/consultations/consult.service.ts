@@ -728,11 +728,70 @@ export const consultService = {
     return this.events(who, id, 0, -1, 0);
   },
 
+  /* ---------- reviews (from rated consultations) ---------- */
+
+  /** Public: approved reviews of an astrologer (with text), newest first, + star summary of all approved ratings. */
+  async publicReviews(astrologerId: string, f: { before?: string; stars?: number; limit?: number } = {}): Promise<{ summary: { avg: number; count: number; dist: [number, number, number, number, number] }; reviews: AstroReviewView[]; nextBefore: string | null }> {
+    const { ConsultSessionModel } = await M();
+    const limit = Math.min(Math.max(f.limit ?? 10, 1), 30);
+    const q: Record<string, unknown> = { astrologerId, "rating.status": "approved", "rating.text": { $nin: ["", null] } };
+    if (f.stars && f.stars >= 1 && f.stars <= 5) q["rating.stars"] = f.stars;
+    if (f.before && !Number.isNaN(Date.parse(f.before))) q["rating.at"] = { $lt: f.before };
+    const [docs, agg] = await Promise.all([
+      ConsultSessionModel.find(q).select("rating customer channel minutesCharged").sort({ "rating.at": -1 }).limit(limit + 1).lean<Doc[]>(),
+      ConsultSessionModel.aggregate<{ _id: number; n: number }>([{ $match: { astrologerId, "rating.status": "approved" } }, { $group: { _id: "$rating.stars", n: { $sum: 1 } } }]),
+    ]);
+    const dist: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    for (const a of agg) if (a._id >= 1 && a._id <= 5) dist[a._id - 1] = a.n;
+    const count = dist.reduce((s, n) => s + n, 0);
+    const avg = count ? Math.round((dist.reduce((s, n, i) => s + n * (i + 1), 0) / count) * 10) / 10 : 0;
+    const rows = docs.slice(0, limit).map((d) => reviewView(d, false));
+    return { summary: { avg, count, dist }, reviews: rows, nextBefore: docs.length > limit ? rows[rows.length - 1].at : null };
+  },
+
+  /** Partner panel: my reviews (approved and waiting for a check), newest first. */
+  async myReviews(astrologerId: string, f: { before?: string; filter?: "all" | "unanswered" | "low" } = {}): Promise<{ reviews: AstroReviewView[]; nextBefore: string | null; summary: { avg: number; count: number; unanswered: number } }> {
+    const { ConsultSessionModel } = await M();
+    const q: Record<string, unknown> = { astrologerId, "rating.status": { $in: ["approved", "pending"] } };
+    if (f.filter === "unanswered") { q["rating.reply"] = null; q["rating.text"] = { $nin: ["", null] }; }
+    if (f.filter === "low") q["rating.stars"] = { $lte: 3 };
+    if (f.before && !Number.isNaN(Date.parse(f.before))) q["rating.at"] = { $lt: f.before };
+    const [docs, agg, unanswered] = await Promise.all([
+      ConsultSessionModel.find(q).select("rating customer channel minutesCharged sessionNumber").sort({ "rating.at": -1 }).limit(31).lean<Doc[]>(),
+      ConsultSessionModel.aggregate<{ avg: number; n: number }>([{ $match: { astrologerId, "rating.status": "approved" } }, { $group: { _id: null, avg: { $avg: "$rating.stars" }, n: { $sum: 1 } } }]),
+      ConsultSessionModel.countDocuments({ astrologerId, "rating.status": "approved", "rating.reply": null, "rating.text": { $nin: ["", null] } }),
+    ]);
+    const rows = docs.slice(0, 30).map((d) => reviewView(d, true));
+    return { reviews: rows, nextBefore: docs.length > 30 ? rows[rows.length - 1].at : null, summary: { avg: Math.round((agg[0]?.avg ?? 0) * 10) / 10, count: agg[0]?.n ?? 0, unanswered } };
+  },
+
+  /** The astrologer answers a review (once, editable; empty text removes it). Checked for bad words; contacts hidden. */
+  async replyReview(astrologerId: string, id: string, text: string): Promise<Result<AstroReviewView>> {
+    const s = await get(id);
+    if (!s || s.astrologerId !== astrologerId || !s.rating) return fail(AppErrors.notFound("Review not found"));
+    const { checkReviewText } = await import("@/modules/reviews");
+    const c = checkReviewText(text.slice(0, 600));
+    if (!c.ok) return fail(AppErrors.validation(c.message));
+    const { ConsultSessionModel } = await M();
+    const d = await ConsultSessionModel.findOneAndUpdate({ _id: id, astrologerId }, { $set: { "rating.reply": c.text ? { text: c.text, at: nowIso() } : null } }, { returnDocument: "after" }).lean<Doc>();
+    return d ? ok(reviewView(d, true)) : fail(AppErrors.notFound("Review not found"));
+  },
+
+  /** The astrologer asks support to check a review (abuse, wrong person…). It stays visible until an admin decides. */
+  async reportReview(astrologerId: string, id: string, reason: string): Promise<Result<AstroReviewView>> {
+    const s = await get(id);
+    if (!s || s.astrologerId !== astrologerId || !s.rating) return fail(AppErrors.notFound("Review not found"));
+    const { ConsultSessionModel } = await M();
+    const d = await ConsultSessionModel.findOneAndUpdate({ _id: id, astrologerId }, { $set: { "rating.report": { reason: reason.trim().slice(0, 300), at: nowIso() } } }, { returnDocument: "after" }).lean<Doc>();
+    await auditService.record({ action: "update", entity: "consultation", entityId: id, entityLabel: s.sessionNumber, summary: `Astrologer asked to check a review: ${reason.trim().slice(0, 100)}`, actor: "Astrologer" }).catch(() => undefined);
+    return d ? ok(reviewView(d, true)) : fail(AppErrors.notFound("Review not found"));
+  },
+
   /* ---------- admin ---------- */
 
   async adminList(f: { status?: string; limit?: number }): Promise<ConsultSession[]> {
     const { ConsultSessionModel } = await M();
-    const q = f.status === "live" ? { status: { $in: OPEN } } : f.status === "reported" ? { "reports.0": { $exists: true } } : f.status === "reviews" ? { "rating.status": "pending" } : {};
+    const q = f.status === "live" ? { status: { $in: OPEN } } : f.status === "reported" ? { "reports.0": { $exists: true } } : f.status === "reviews" ? { $or: [{ "rating.status": "pending" }, { "rating.report": { $ne: null }, "rating.status": "approved" }] } : {};
     return ((await ConsultSessionModel.find(q).sort({ requestedAt: -1 }).limit(Math.min(f.limit ?? 100, 200)).lean<Doc[]>()).map(out).filter(Boolean)) as ConsultSession[];
   },
 
@@ -789,6 +848,32 @@ export const consultService = {
   newClientId: () => newId("cm"),
 };
 
+/* ---------- review view ---------- */
+export interface AstroReviewView {
+  id: string;
+  stars: number;
+  text: string;
+  /** "Rahul S." */
+  author: string;
+  channel: ConsultChannel;
+  minutes: number;
+  at: string;
+  reply: { text: string; at: string } | null;
+  /** Partner panel only. */
+  status?: "pending" | "approved" | "rejected";
+  reported?: boolean;
+  sessionNumber?: string;
+}
+function reviewView(d: Doc, forAstrologer: boolean): AstroReviewView {
+  const r = (d.rating ?? {}) as NonNullable<ConsultSession["rating"]>;
+  const name = String((d.customer as { name?: string } | undefined)?.name ?? "");
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return {
+    id: String(d._id), stars: r.stars, text: r.text ?? "", author: first ? `${first[0].toUpperCase()}${first.slice(1, 20)}` : "Customer",
+    channel: (d.channel as ConsultChannel) ?? "chat", minutes: Number(d.minutesCharged ?? 0), at: r.at, reply: r.reply ?? null,
+    ...(forAstrologer ? { status: r.status, reported: Boolean(r.report), sessionNumber: d.sessionNumber as string } : {}),
+  };
+}
 async function recomputeRating(astrologerId: string) {
   const { ConsultSessionModel } = await M();
   const r = await ConsultSessionModel.aggregate([{ $match: { astrologerId, "rating.status": "approved" } }, { $group: { _id: null, avg: { $avg: "$rating.stars" }, n: { $sum: 1 } } }]);

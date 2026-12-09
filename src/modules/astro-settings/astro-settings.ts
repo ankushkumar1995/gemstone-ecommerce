@@ -92,6 +92,10 @@ export interface AstroProgramSettings {
   longevity: LongevitySettings;
   /** Partner panel: performance targets, tiers, customer tags. */
   performance: PerformanceSettings;
+  /** One free follow-up question after a paid session. */
+  followUps: FollowUpSettings;
+  /** Partner account health: strikes, warnings, penalties and appeals. */
+  health: HealthSettings;
   updatedAt?: string;
 }
 /**
@@ -194,6 +198,28 @@ export interface CallSettings {  /** Voice calls on / off for everyone (astrolog
   /** The first-chat free minutes also apply to a first call. */
   freeOffer: boolean;
 }
+/** Free follow-up: after a paid session the customer may ask one short question; the astrologer replies once. */
+export interface FollowUpSettings {
+  enabled: boolean;
+  /** Partners offer it unless they turn it off. */
+  defaultOffer: boolean;
+  /** Default hours after the session the customer may ask (the partner can pick 24, 48 or 72). */
+  defaultWindowHours: 24 | 48 | 72;
+  /** Hours the astrologer has to reply. */
+  replyHours: number;
+  /** The session must have at least this many paid minutes. */
+  minPaidMinutes: number;
+  questionMaxChars: number;
+  replyMinChars: number;
+  replyMaxChars: number;
+}
+/** Strikes expire, appeals have a window. policy is shown to partners on Account health. */
+export interface HealthSettings { strikeDays: number; appealDays: number; appealMinChars: number; policy: string }
+export const DEFAULT_HEALTH: HealthSettings = {
+  strikeDays: 90, appealDays: 7, appealMinChars: 30,
+  policy: "Warnings are reminders and have no penalty. A strike is for a clear breach of the partner agreement (sharing contact details, abuse, fake sessions) and expires after 90 days. A penalty takes back an earning after a valid complaint. Repeated strikes can lead to suspension or removal. You can appeal a strike or penalty once, within 7 days.",
+};
+export const DEFAULT_FOLLOWUPS: FollowUpSettings = { enabled: true, defaultOffer: true, defaultWindowHours: 48, replyHours: 24, minPaidMinutes: 3, questionMaxChars: 300, replyMinChars: 10, replyMaxChars: 500 };
 export const DEFAULT_PERFORMANCE: PerformanceSettings = {
   targets: { acceptancePct: 90, replySec: 30, rating: 4.5, repeatPct: 30, avgMinutes: 8, missed7d: 3, complaints30d: 2, onlineHours7d: 30 },
   tiers: [],
@@ -401,6 +427,8 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   calls: DEFAULT_CALLS,
   appointments: DEFAULT_APPOINTMENTS,
   performance: DEFAULT_PERFORMANCE,
+  followUps: DEFAULT_FOLLOWUPS,
+  health: DEFAULT_HEALTH,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
@@ -524,6 +552,22 @@ export const astroSettingsSchema = z.object({
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
   }),
+  health: z.object({
+    strikeDays: z.number().int().min(7).max(365),
+    appealDays: z.number().int().min(1).max(60),
+    appealMinChars: z.number().int().min(0).max(500),
+    policy: z.string().trim().max(3000),
+  }),
+  followUps: z.object({
+    enabled: z.boolean(),
+    defaultOffer: z.boolean(),
+    defaultWindowHours: z.union([z.literal(24), z.literal(48), z.literal(72)]),
+    replyHours: z.number().int().min(1).max(72),
+    minPaidMinutes: z.number().int().min(0).max(60),
+    questionMaxChars: z.number().int().min(50).max(1000),
+    replyMinChars: z.number().int().min(1).max(100),
+    replyMaxChars: z.number().int().min(100).max(2000),
+  }),
   performance: z.object({
     targets: z.object({
       acceptancePct: z.number().min(0).max(100),
@@ -622,6 +666,8 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   face: { ...DEFAULT_FACE, ...(stored?.face ?? {}) },
   calls: { ...DEFAULT_CALLS, ...(stored?.calls ?? {}) },
   appointments: { ...DEFAULT_APPOINTMENTS, ...(stored?.appointments ?? {}) },
+  followUps: { ...DEFAULT_FOLLOWUPS, ...(stored?.followUps ?? {}) },
+  health: { ...DEFAULT_HEALTH, ...(stored?.health ?? {}) },
   performance: {
     ...DEFAULT_PERFORMANCE, ...(stored?.performance ?? {}),
     targets: { ...DEFAULT_PERFORMANCE.targets, ...(stored?.performance?.targets ?? {}) },

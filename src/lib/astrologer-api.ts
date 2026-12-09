@@ -5,7 +5,9 @@
  */
 
 import type { AppointmentPrefs, AppointmentView } from "@/modules/appointments/appointment.service";
-import type { AppointmentSettings } from "@/modules/astro-settings/astro-settings";
+import type { AppointmentSettings, FollowUpSettings } from "@/modules/astro-settings/astro-settings";
+import type { FollowUpPrefs, PartnerFollowUpView } from "@/modules/follow-ups/follow-up.service";
+import type { HealthItemView, PartnerHealth } from "@/modules/partner-health/health.service";
 import type { ApiResponse } from "@/core/http";
 import type { SelfAstrologer, PublicAstrologer, PublicListFilter } from "@/modules/astrologers/astrologer.types";
 import type { AstroIdentity } from "@/modules/astrologer-auth/astrologer-auth.service";
@@ -176,6 +178,18 @@ export const partnerApi = {
     dashboard: () => request<PartnerDashboard>("/api/v1/astrologer/insights/dashboard"),
     performance: () => request<PartnerPerformance>("/api/v1/astrologer/insights/performance"),
   },
+  health: {
+    get: () => request<PartnerHealth>("/api/v1/astrologer/health"),
+    appeal: (id: string, text: string) => request<{ item: HealthItemView }>(`/api/v1/astrologer/health/${encodeURIComponent(id)}`, json("POST", { text })),
+  },
+  followUps: {
+    list: (tab: "pending" | "done" | "expired", before?: string) =>
+      request<{ items: PartnerFollowUpView[]; nextBefore: string | null; counts: { pending: number; answered: number; expired: number; needsSession: number }; ratePct: number | null }>(`/api/v1/astrologer/follow-ups?tab=${tab}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+    reply: (id: string, text: string) => request<{ followUp: PartnerFollowUpView }>(`/api/v1/astrologer/follow-ups/${encodeURIComponent(id)}`, json("POST", { text })),
+    needsSession: (id: string) => request<{ followUp: PartnerFollowUpView }>(`/api/v1/astrologer/follow-ups/${encodeURIComponent(id)}`, json("POST", { needsSession: true })),
+    prefs: () => request<{ prefs: FollowUpPrefs; rules: FollowUpSettings }>("/api/v1/astrologer/follow-ups/prefs"),
+    savePrefs: (p: Partial<FollowUpPrefs>) => request<{ prefs: FollowUpPrefs; rules: FollowUpSettings }>("/api/v1/astrologer/follow-ups/prefs", json("PATCH", p)),
+  },
   customers: {
     list: () => request<{ rows: PartnerCustomerRow[]; tags: string[]; stats: { customers: number; repeatPct: number; avgSpendPaise: number; earnedPaise: number } }>("/api/v1/astrologer/customers"),
     get: (key: string) => request<PartnerCustomerDetail>(`/api/v1/astrologer/customers/${encodeURIComponent(key)}`),
@@ -185,7 +199,7 @@ export const partnerApi = {
   },
   request,
 };
-export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey };
+export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey, PartnerFollowUpView, FollowUpPrefs, FollowUpSettings, HealthItemView, PartnerHealth };
 
 export type ConsultInbox = { requests: SessionView[]; active: SessionView | null; live: { id: string; title: string; startedAt: string | null } | null; waiting: number; sig: string };
 export type EarningsRules = { holdDays: number; minPayoutPaise: number; cycle: string; cycleWeekday: number; autoCreate: boolean; maxPerRequestPaise: number; tds: { enabled: boolean; ratePct: number; noPanRatePct: number }; requireVerifiedAccount: boolean; commissionPct: number };

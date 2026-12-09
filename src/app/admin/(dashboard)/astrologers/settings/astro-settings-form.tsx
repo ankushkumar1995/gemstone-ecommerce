@@ -98,6 +98,38 @@ export function AstroSettingsForm() {
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Price = the astrologer&apos;s per-minute rate × the length, paid from the wallet when booking. Commission is the same as for instant chats. Each astrologer turns bookings on and picks channels and lengths on their Schedule page.</p>
       </Card>
       <Card className="space-y-4 p-5">
+        <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Account health (strikes and appeals)</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="A strike counts for (days)" value={s.health.strikeDays} onChange={(n) => set("health", { ...s.health, strikeDays: n })} />
+          <Num label="Appeal within (days)" value={s.health.appealDays} onChange={(n) => set("health", { ...s.health, appealDays: n })} />
+          <Num label="Appeal at least (characters)" value={s.health.appealMinChars} onChange={(n) => set("health", { ...s.health, appealMinChars: n })} />
+        </div>
+        <Field label="Policy shown to partners"><AdminTextarea rows={4} value={s.health.policy} maxLength={3000} onChange={(e) => set("health", { ...s.health, policy: e.target.value })} /></Field>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Give warnings, strikes and penalties and decide appeals on the Partner Health page.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Free follow-ups</p>
+          <div className="flex flex-wrap gap-6">
+            <Toggle checked={s.followUps.enabled} onChange={(v) => set("followUps", { ...s.followUps, enabled: v })} label="On" />
+            <Toggle checked={s.followUps.defaultOffer} onChange={(v) => set("followUps", { ...s.followUps, defaultOffer: v })} label="New partners offer it by default" />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Default time to ask">
+            <AdminSelect value={s.followUps.defaultWindowHours} onChange={(e) => set("followUps", { ...s.followUps, defaultWindowHours: Number(e.target.value) as 24 | 48 | 72 })}>
+              <option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>72 hours</option>
+            </AdminSelect>
+          </Field>
+          <Num label="Astrologer must reply within (hours)" value={s.followUps.replyHours} onChange={(n) => set("followUps", { ...s.followUps, replyHours: n })} />
+          <Num label="Paid minutes needed in the session" value={s.followUps.minPaidMinutes} onChange={(n) => set("followUps", { ...s.followUps, minPaidMinutes: n })} />
+          <Num label="Question up to (characters)" value={s.followUps.questionMaxChars} onChange={(n) => set("followUps", { ...s.followUps, questionMaxChars: n })} />
+          <Num label="Reply at least (characters)" value={s.followUps.replyMinChars} onChange={(n) => set("followUps", { ...s.followUps, replyMinChars: n })} />
+          <Num label="Reply up to (characters)" value={s.followUps.replyMaxChars} onChange={(n) => set("followUps", { ...s.followUps, replyMaxChars: n })} />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>One question per paid session, free for the customer. Each astrologer can turn it off or choose 24, 48 or 72 hours. Missed replies lower their follow-up response rate.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
         <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner performance</p>
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Targets on each astrologer&apos;s Performance page. A number counts only when there is enough data (for example 5+ requests for acceptance).</p>
         <div className="grid gap-4 sm:grid-cols-4">

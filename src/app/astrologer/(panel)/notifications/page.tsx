@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCheck, FileCheck2, FileSignature, Megaphone, Settings2, UserRound, BadgeCheck, ArrowRight } from "lucide-react";
+import { Bell, CheckCheck, FileCheck2, FileSignature, Gift, HeartPulse, Megaphone, MessageSquareReply, Settings2, UserRound, BadgeCheck, ArrowRight } from "lucide-react";
 import { AdminButton, Card, PageHeader, StatsSkeleton, Tabs, useAdminToast, useOnMount } from "@/app/admin/_components";
 import { partnerApi } from "@/lib/astrologer-api";
 import type { NoticeKind, PartnerNotification } from "@/modules/partner-notices/notice.types";
@@ -22,6 +22,9 @@ const KIND: Record<NoticeKind, { icon: typeof Bell; label: string }> = {
   profile: { icon: UserRound, label: "Profile" },
   agreement: { icon: FileSignature, label: "Agreement" },
   system: { icon: Settings2, label: "System" },
+  followup: { icon: MessageSquareReply, label: "Follow-ups" },
+  health: { icon: HeartPulse, label: "Account health" },
+  referral: { icon: Gift, label: "Referrals" },
 };
 type TabKey = "all" | "unread" | NoticeKind;
 

@@ -1,6 +1,6 @@
 /** Partner notifications + admin announcements — types (client-safe). */
 
-export const NOTICE_KINDS = ["kyc", "status", "profile", "agreement", "announcement", "system"] as const;
+export const NOTICE_KINDS = ["kyc", "status", "profile", "agreement", "announcement", "system", "followup", "health", "referral"] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 export interface PartnerNotification {

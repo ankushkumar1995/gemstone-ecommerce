@@ -259,6 +259,17 @@ export const reportAdminApi = {
   hideComment: (id: string) => request<{ ok: true }>(`/api/v1/admin/moderation/${encodeURIComponent(id)}`, json("POST", { action: "hide" })),
 };
 
+/* ---------- Partner account health (warnings, strikes, penalties, appeals) ---------- */
+export type { AdminHealthItemView } from "@/modules/partner-health/health.service";
+export const partnerHealthAdminApi = {
+  list: (f: { view?: "all" | "appeals" | "active"; astrologerId?: string; before?: string } = {}) =>
+    request<{ items: import("@/modules/partner-health/health.service").AdminHealthItemView[]; nextBefore: string | null; pendingAppeals: number }>(`/api/v1/admin/partner-health?${qs({ view: f.view, astrologerId: f.astrologerId, before: f.before })}`),
+  issue: (data: { astrologerId: string; kind: "warning" | "strike" | "penalty"; title: string; detail: string; sessionNumber?: string; amountPaise?: number }) =>
+    request<{ item: import("@/modules/partner-health/health.service").AdminHealthItemView }>("/api/v1/admin/partner-health", json("POST", data)),
+  decide: (id: string, accept: boolean, decision: string) => request<{ item: import("@/modules/partner-health/health.service").AdminHealthItemView }>(`/api/v1/admin/partner-health/${encodeURIComponent(id)}`, json("PATCH", { action: "decide", accept, decision })),
+  withdraw: (id: string, reason: string) => request<{ item: import("@/modules/partner-health/health.service").AdminHealthItemView }>(`/api/v1/admin/partner-health/${encodeURIComponent(id)}`, json("PATCH", { action: "withdraw", reason })),
+};
+
 /* ---------- Booked appointments ---------- */
 export type AdminAppointment = AppointmentView & { customerId: string; paid: { cashPaise: number; promoPaise: number }; settledAt: string | null; reschedules: { from: string; to: string; at: string; by: string }[]; sessionIds: string[] };
 export type AdminAppointmentStats = { byStatus: Record<string, number>; total: number; grossPaise: number; refundPaise: number };

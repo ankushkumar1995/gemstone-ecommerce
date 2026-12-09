@@ -1,128 +1,145 @@
 "use client";
 
 /**
- * Free follow-ups (DEMO). After a paid session the customer may ask ONE short
- * free question within the follow-up window. You reply once within 24 hours.
- *   • replies are final (one question, one answer), 10 to 500 characters,
- *     contact details masked
- *   • unanswered by the deadline → expired, counts against your response rate
- *   • a question that is really a new reading can be answered with
- *     "Needs a paid session" (polite note + book button for the customer),
- *     which does not count against you
- *   • blocked customers cannot send follow-ups
+ * Free follow-ups. After a paid session the customer may ask ONE short free
+ * question within your window. You reply once within the reply time:
+ *   • a reply is final, contact details are masked
+ *   • no reply by the deadline → missed (counts against your response rate)
+ *   • "Needs a paid session" sends a polite note and a book button, and does
+ *     not count against you
+ * Data and rules come from the server (admin Program settings → Free follow-ups).
  */
 
-import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, MessageSquareReply, TimerOff, Ticket } from "lucide-react";
-import { AdminButton, AdminSelect, AdminTextarea, Badge, Card, Field, Modal, PageHeader, StatCard, StatsSkeleton, Tabs, Toggle, useAdminToast, useOnMount } from "@/app/admin/_components";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Clock, MessageSquareReply, Ticket, TimerOff } from "lucide-react";
+import { AdminButton, AdminSelect, AdminTextarea, Badge, Card, Field, Modal, PageHeader, StatCard, StatsSkeleton, Tabs, Toggle, useAdminToast } from "@/app/admin/_components";
+import { partnerApi, type FollowUpPrefs, type FollowUpSettings, type PartnerFollowUpView } from "@/lib/astrologer-api";
 import { usePartner } from "../../_components/partner-context";
-import { DemoBanner, maskContacts, nowMs, timeAgo } from "../../_components/demo";
-import { blockedStore, followUpSettingsStore, followUpsStore, useStore, type FollowUp } from "../../_components/demo-store";
+import { maskContacts, timeAgo } from "../../_components/demo";
 
-const H = 3600_000;
-const PAID_NOTE = "Ye sawal ek nayi reading maangta hai. Aap mujhse ek session book karein, main detail mein dekh lunga. Dhanyavaad.";
-
-function seed(): FollowUp[] {
-  const t = nowMs();
-  return [
-    { id: "fu1", sessionId: "ses_1039", customer: "Riya S.", question: "Aapne Friday ko safed daan bataya tha. Kya chawal de sakti hoon?", askedAt: t - 2 * H, replyBy: t + 22 * H, status: "pending" },
-    { id: "fu2", sessionId: "ses_1036", customer: "Amit V.", question: "Mantra subah bolna hai ya shaam ko bhi chalega?", askedAt: t - 23 * H, replyBy: t + 1 * H, status: "pending" },
-    { id: "fu3", sessionId: "ses_1033", customer: "Neha G.", question: "Ab mere bhai ki kundli bhi dekh lijiye, uska DOB 4 May 1995 hai.", askedAt: t - 5 * H, replyBy: t + 19 * H, status: "pending" },
-    { id: "fu4", sessionId: "ses_1030", customer: "Sneha I.", question: "Opal silver mein pehnu ya gold mein?", askedAt: t - 30 * H, replyBy: t - 6 * H, reply: "Silver mein, right hand ki ring finger mein, Friday subah.", repliedAt: t - 28 * H, status: "replied" },
-    { id: "fu5", sessionId: "ses_1027", customer: "Vikas J.", question: "Kitne din mein fark dikhega?", askedAt: t - 50 * H, replyBy: t - 26 * H, status: "pending" },
-  ];
-}
+const H = 3_600_000;
+type Tab = "pending" | "done" | "expired";
+type Counts = { pending: number; answered: number; expired: number; needsSession: number };
 
 export default function FollowUpsPage() {
   const { me, loading } = usePartner();
   const { toast } = useAdminToast();
-  const stored = useStore(followUpsStore);
-  const settings = useStore(followUpSettingsStore);
-  const blocked = useStore(blockedStore);
+  const [tab, setTab] = useState<Tab>("pending");
+  const [items, setItems] = useState<PartnerFollowUpView[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [rate, setRate] = useState<number | null>(null);
+  const [prefs, setPrefs] = useState<FollowUpPrefs | null>(null);
+  const [rules, setRules] = useState<FollowUpSettings | null>(null);
   const [now, setNow] = useState(0);
-  const [tab, setTab] = useState<"pending" | "done" | "expired">("pending");
-  const [replyFor, setReplyFor] = useState<FollowUp | null>(null);
+  const [replyFor, setReplyFor] = useState<PartnerFollowUpView | null>(null);
   const [reply, setReply] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const approved = me?.status === "approved";
 
-  useOnMount(() => { setNow(nowMs()); if (followUpsStore.get() === null) followUpsStore.set(seed()); });
-  useEffect(() => { const id = setInterval(() => setNow(nowMs()), 60_000); return () => clearInterval(id); }, []);
+  const load = useCallback(async (before?: string) => {
+    const r = await partnerApi.followUps.list(tab, before);
+    if (!r.ok) return toast(r.message, "error");
+    setItems((cur) => (before && cur ? [...cur, ...r.data.items] : r.data.items));
+    setNext(r.data.nextBefore); setCounts(r.data.counts); setRate(r.data.ratePct); setNow(Date.now());
+  }, [tab, toast]);
 
-  if (loading || !me || stored === null || now === 0) return <StatsSkeleton count={3} />;
+  useEffect(() => {
+    if (!approved) return;
+    const t = setTimeout(() => { void load(); }, 0);
+    const i = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
+    return () => { clearTimeout(t); clearInterval(i); };
+  }, [approved, load]);
+  useEffect(() => {
+    if (!approved) return;
+    let alive = true;
+    void partnerApi.followUps.prefs().then((r) => { if (alive && r.ok) { setPrefs(r.data.prefs); setRules(r.data.rules); } });
+    return () => { alive = false; };
+  }, [approved]);
 
-  const blockedIds = new Set(blocked.map((b) => b.name));
-  const items = stored
-    .filter((f) => !blockedIds.has(f.customer))
-    .map((f) => (f.status === "pending" && f.replyBy <= now ? { ...f, status: "expired" as const } : f));
-  const pending = items.filter((f) => f.status === "pending").sort((a, b) => a.replyBy - b.replyBy);
-  const done = items.filter((f) => f.status === "replied" || f.status === "flagged");
-  const expired = items.filter((f) => f.status === "expired");
-  const answeredOnTime = items.filter((f) => f.status === "replied").length;
-  const rate = answeredOnTime + expired.length ? Math.round((answeredOnTime / (answeredOnTime + expired.length)) * 100) : 100;
-  const shown = tab === "pending" ? pending : tab === "done" ? done : expired;
+  if (loading || !me) return <StatsSkeleton count={3} />;
+  if (!approved) return (<div className="space-y-6"><PageHeader title="Free follow-ups" subtitle="One free question per paid session." /><Card className="p-5 text-sm" style={{ color: "var(--a-muted)" }}>Follow-ups start once your profile is approved.</Card></div>);
+  if (!items || !counts) return <StatsSkeleton count={3} />;
 
-  const finish = (f: FollowUp, text: string, status: "replied" | "flagged") => {
-    followUpsStore.set((list) => (list ?? []).map((x) => (x.id === f.id ? { ...x, reply: text, repliedAt: nowMs(), status } : x)));
-    setReplyFor(null);
-    setReply("");
-    setConfirm(false);
-    toast(status === "replied" ? `Reply sent to ${f.customer}` : `${f.customer} was asked to book a session`, "success");
+  const savePrefs = async (p: Partial<FollowUpPrefs>) => {
+    const r = await partnerApi.followUps.savePrefs(p);
+    if (!r.ok) return toast(r.message, "error");
+    setPrefs(r.data.prefs);
+    toast("Saved", "success");
+  };
+  const send = async (f: PartnerFollowUpView, needsSession: boolean) => {
+    setBusy(true);
+    const r = needsSession ? await partnerApi.followUps.needsSession(f.id) : await partnerApi.followUps.reply(f.id, reply.trim());
+    setBusy(false);
+    if (!r.ok) { toast(r.message, "error"); void load(); return; }
+    setReplyFor(null); setReply(""); setConfirm(false);
+    toast(needsSession ? `${f.customer} was asked to book a session` : `Reply sent to ${f.customer}`, "success");
+    void load();
   };
 
+  const minC = rules?.replyMinChars ?? 10;
+  const maxC = rules?.replyMaxChars ?? 500;
   const clean = maskContacts(reply.trim());
-  const valid = clean.length >= 10 && clean.length <= 500;
+  const valid = clean.length >= minC && clean.length <= maxC;
+  const off = rules && !rules.enabled;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Free follow-ups" subtitle="One free question per paid session. Reply within 24 hours." />
-      <DemoBanner />
+      <PageHeader title="Free follow-ups" subtitle={`One free question per paid session. Reply within ${rules?.replyHours ?? 24} hours.`} />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard icon={Clock} value={pending.length} label="Waiting for you" tone="gold" />
-        <StatCard icon={CheckCircle2} value={answeredOnTime} label="Answered" tone="green" />
-        <StatCard icon={TimerOff} value={expired.length} label="Missed" tone="rose" />
-        <StatCard icon={Ticket} value={`${rate}%`} label="Follow-up response rate" tone="blue" />
+        <StatCard icon={Clock} value={counts.pending} label="Waiting for you" tone="gold" />
+        <StatCard icon={CheckCircle2} value={counts.answered} label="Answered (90 days)" tone="green" />
+        <StatCard icon={TimerOff} value={counts.expired} label="Missed (90 days)" tone="rose" />
+        <StatCard icon={Ticket} value={rate === null ? "–" : `${rate}%`} label="Follow-up response rate" tone="blue" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card className="p-0">
-          <div className="px-2"><Tabs tabs={[{ value: "pending", label: "Waiting", count: pending.length }, { value: "done", label: "Answered" }, { value: "expired", label: "Missed", count: expired.length }]} value={tab} onChange={setTab} /></div>
+          <div className="px-2"><Tabs tabs={[{ value: "pending", label: "Waiting", count: counts.pending || undefined }, { value: "done", label: "Answered" }, { value: "expired", label: "Missed" }]} value={tab} onChange={(v) => { setTab(v); setItems(null); }} /></div>
           <ul className="divide-y" style={{ borderColor: "var(--a-border)" }}>
-            {shown.length === 0 && <li className="py-12 text-center text-sm" style={{ color: "var(--a-faint)" }}>Nothing here.</li>}
-            {shown.map((f) => {
-              const hoursLeft = Math.max(0, Math.round((f.replyBy - now) / H));
+            {items.length === 0 && <li className="py-12 text-center text-sm" style={{ color: "var(--a-faint)" }}>{tab === "pending" ? "No questions waiting." : "Nothing here."}</li>}
+            {items.map((f) => {
+              const left = Date.parse(f.replyBy) - now;
+              const hoursLeft = Math.max(0, Math.floor(left / H));
               return (
                 <li key={f.id} className="space-y-2 px-5 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>{f.customer}</p>
-                    <span className="text-xs" style={{ color: "var(--a-muted)" }}>after {f.sessionId} · asked {timeAgo(new Date(f.askedAt).toISOString())}</span>
-                    {f.status === "pending" && <Badge tone={hoursLeft <= 2 ? "rose" : "gold"}>{hoursLeft <= 1 ? "Under 1 hour left" : `${hoursLeft} h left`}</Badge>}
-                    {f.status === "flagged" && <Badge tone="blue">Asked to book a session</Badge>}
+                    <span className="text-xs" style={{ color: "var(--a-muted)" }}>after {f.sessionNumber} · asked {timeAgo(f.askedAt)}</span>
+                    {f.status === "pending" && <Badge tone={hoursLeft < 2 ? "rose" : "gold"}>{hoursLeft < 1 ? "Under 1 hour left" : `${hoursLeft} h left`}</Badge>}
+                    {f.status === "needs_session" && <Badge tone="blue">Asked to book a session</Badge>}
                     {f.status === "expired" && <Badge tone="rose">Missed</Badge>}
                   </div>
                   <p className="text-sm" style={{ color: "var(--a-fg)" }}>&ldquo;{f.question}&rdquo;</p>
-                  {f.reply && <p className="rounded-lg px-3 py-2 text-sm" style={{ background: "var(--a-surface-2)", color: "var(--a-fg)" }}><span className="block text-[11px] font-semibold" style={{ color: "var(--a-gold)" }}>Your reply</span>{f.reply}</p>}
-                  {f.status === "pending" && (
+                  {f.reply && <p className="rounded-lg px-3 py-2 text-sm" style={{ background: "var(--a-surface-2)", color: "var(--a-fg)" }}><span className="block text-[11px] font-semibold" style={{ color: "var(--a-gold)" }}>Your reply · {f.repliedAt ? timeAgo(f.repliedAt) : ""}</span>{f.reply}</p>}
+                  {f.status === "pending" && left > 0 && (
                     <div className="flex flex-wrap gap-2">
-                      <AdminButton onClick={() => { setReplyFor(f); setReply(""); }}><MessageSquareReply size={15} /> Reply</AdminButton>
-                      <AdminButton variant="ghost" onClick={() => finish(f, PAID_NOTE, "flagged")}>Needs a paid session</AdminButton>
+                      <AdminButton onClick={() => { setReplyFor(f); setReply(""); setConfirm(false); }}><MessageSquareReply size={15} /> Reply</AdminButton>
+                      <AdminButton variant="ghost" loading={busy} onClick={() => send(f, true)}>Needs a paid session</AdminButton>
                     </div>
                   )}
                 </li>
               );
             })}
           </ul>
+          {next && <div className="p-3 text-center"><AdminButton variant="outline" onClick={() => load(next)}>Load more</AdminButton></div>}
         </Card>
 
         <Card className="space-y-4 p-5">
           <p className="font-semibold" style={{ color: "var(--a-fg)" }}>Follow-up settings</p>
-          <Toggle checked={settings.offer} onChange={(v) => followUpSettingsStore.set({ ...settings, offer: v })} label="Offer a free follow-up after paid sessions" />
-          <Field label="Customer can ask within" hint="Counted from the end of the session">
-            <AdminSelect value={settings.windowHours} onChange={(e) => followUpSettingsStore.set({ ...settings, windowHours: Number(e.target.value) as 24 | 48 | 72 })} disabled={!settings.offer}>
-              <option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>72 hours</option>
-            </AdminSelect>
-          </Field>
-          <p className="text-xs" style={{ color: "var(--a-muted)" }}>Partners who offer follow-ups get about 20% more repeat customers. Turning this off does not affect questions already asked.</p>
+          {off ? <p className="text-sm" style={{ color: "var(--a-muted)" }}>Free follow-ups are turned off for everyone by AstroUnkle right now.</p> : prefs ? (
+            <>
+              <Toggle checked={prefs.offer} onChange={(v) => savePrefs({ offer: v })} label="Offer a free follow-up after paid sessions" />
+              <Field label="Customer can ask within" hint="Counted from the end of the session">
+                <AdminSelect value={prefs.windowHours} onChange={(e) => savePrefs({ windowHours: Number(e.target.value) as 24 | 48 | 72 })} disabled={!prefs.offer}>
+                  <option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>72 hours</option>
+                </AdminSelect>
+              </Field>
+              <p className="text-xs" style={{ color: "var(--a-muted)" }}>Only sessions with at least {rules?.minPaidMinutes ?? 1} paid minutes get a follow-up. Turning this off does not affect questions already asked.</p>
+            </>
+          ) : <StatsSkeleton count={1} />}
         </Card>
       </div>
 
@@ -130,14 +147,14 @@ export default function FollowUpsPage() {
         {replyFor && (
           <div className="space-y-4">
             <p className="rounded-lg px-3 py-2 text-sm" style={{ background: "var(--a-surface-2)", color: "var(--a-fg)" }}>&ldquo;{replyFor.question}&rdquo;</p>
-            <AdminTextarea rows={5} value={reply} onChange={(e) => { setReply(e.target.value.slice(0, 500)); setConfirm(false); }} aria-label="Your reply" placeholder="Write a clear answer (10 to 500 characters)" />
+            <AdminTextarea rows={5} value={reply} onChange={(e) => { setReply(e.target.value.slice(0, maxC)); setConfirm(false); }} aria-label="Your reply" placeholder={`Write a clear answer (${minC} to ${maxC} characters)`} />
             <div className="flex justify-between text-xs" style={{ color: "var(--a-faint)" }}>
-              <span>{clean !== reply.trim() && reply.trim() ? "Contact details will be hidden." : ""}</span><span>{reply.length}/500</span>
+              <span>{clean !== reply.trim() && reply.trim() ? "Contact details will be hidden." : ""}</span><span>{reply.length}/{maxC}</span>
             </div>
             {confirm ? (
               <div className="grid grid-cols-2 gap-2">
                 <AdminButton variant="ghost" onClick={() => setConfirm(false)}>Edit</AdminButton>
-                <AdminButton onClick={() => finish(replyFor, clean, "replied")}>Send now</AdminButton>
+                <AdminButton loading={busy} onClick={() => send(replyFor, false)}>Send now</AdminButton>
               </div>
             ) : (
               <AdminButton className="w-full" disabled={!valid} onClick={() => setConfirm(true)}>Review and send</AdminButton>

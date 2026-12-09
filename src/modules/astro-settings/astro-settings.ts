@@ -90,7 +90,35 @@ export interface AstroProgramSettings {
   appointments: AppointmentSettings;
   /** Life expectancy (longevity) calculator in the app and on the website. */
   longevity: LongevitySettings;
+  /** Partner panel: performance targets, tiers, customer tags. */
+  performance: PerformanceSettings;
   updatedAt?: string;
+}
+/**
+ * What the partner Performance page measures against. Targets are the
+ * "good" line for each number. Tiers are shown to partners as goals; the fee
+ * an astrologer actually pays is still their commission (set by the admin).
+ */
+export interface PerformanceSettings {
+  targets: {
+    /** Accepted / (accepted + missed + declined), last 30 days. */
+    acceptancePct: number;
+    /** Average seconds from accept to the astrologer's first chat message, last 30 days. */
+    replySec: number;
+    rating: number;
+    /** Customers with 2+ paid sessions / all customers, last 90 days. */
+    repeatPct: number;
+    avgMinutes: number;
+    /** Missed requests, last 7 days (at most). */
+    missed7d: number;
+    /** Sessions the customer reported, last 30 days (at most). */
+    complaints30d: number;
+    /** Online hours, last 7 days. */
+    onlineHours7d: number;
+  };
+  tiers: { name: string; minRating: number; minSessions: number; minAcceptancePct: number; feePct: number }[];
+  /** Tags an astrologer can put on their customers (private to them). */
+  customerTags: string[];
 }
 export interface LongevitySettings {
   enabled: boolean;
@@ -166,6 +194,11 @@ export interface CallSettings {  /** Voice calls on / off for everyone (astrolog
   /** The first-chat free minutes also apply to a first call. */
   freeOffer: boolean;
 }
+export const DEFAULT_PERFORMANCE: PerformanceSettings = {
+  targets: { acceptancePct: 90, replySec: 30, rating: 4.5, repeatPct: 30, avgMinutes: 8, missed7d: 3, complaints30d: 2, onlineHours7d: 30 },
+  tiers: [],
+  customerTags: ["VIP", "Repeat", "Follow up", "Sensitive"],
+};
 export const DEFAULT_APPOINTMENTS: AppointmentSettings = { enabled: true, durations: [15, 30, 60], minNoticeHours: 2, maxDaysAhead: 14, bufferMin: 10, freeCancelHours: 12, lateCancelRefundPct: 50, rescheduleLimit: 1, joinEarlyMin: 5, noShowMin: 10, customerNoShowRefundPct: 50, guardMin: 10, maxActivePerCustomer: 5, allowExtend: true, reminderMin: [1440, 60, 5] };
 export const DEFAULT_CALLS: CallSettings = { voice: true, video: true, ringSec: 45, joinSec: 60, reconnectSec: 60, record: true, recordDays: 30, freeOffer: false };
 export const DEFAULT_PALM: PalmSettings = { enabled: true, dailyLimit: 3, marks: true, markModel: "gemini-robotics-er-2-preview", readModel: "gemini-3.5-flash-lite", fallbackModel: "gemini-flash-latest" };
@@ -367,6 +400,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   face: DEFAULT_FACE,
   calls: DEFAULT_CALLS,
   appointments: DEFAULT_APPOINTMENTS,
+  performance: DEFAULT_PERFORMANCE,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
@@ -490,6 +524,26 @@ export const astroSettingsSchema = z.object({
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
   }),
+  performance: z.object({
+    targets: z.object({
+      acceptancePct: z.number().min(0).max(100),
+      replySec: z.number().int().min(1).max(600),
+      rating: z.number().min(1).max(5),
+      repeatPct: z.number().min(0).max(100),
+      avgMinutes: z.number().min(1).max(120),
+      missed7d: z.number().int().min(0).max(100),
+      complaints30d: z.number().int().min(0).max(100),
+      onlineHours7d: z.number().min(0).max(168),
+    }),
+    tiers: z.array(z.object({
+      name: z.string().trim().min(1).max(30),
+      minRating: z.number().min(0).max(5),
+      minSessions: z.number().int().min(0).max(1_000_000),
+      minAcceptancePct: z.number().min(0).max(100),
+      feePct: z.number().min(0).max(90),
+    })).max(6),
+    customerTags: z.array(z.string().trim().min(1).max(20)).max(12),
+  }),
   appointments: z.object({
     enabled: z.boolean(),
     durations: z.array(z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60), z.literal(90)])).min(1).max(5),
@@ -568,6 +622,10 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   face: { ...DEFAULT_FACE, ...(stored?.face ?? {}) },
   calls: { ...DEFAULT_CALLS, ...(stored?.calls ?? {}) },
   appointments: { ...DEFAULT_APPOINTMENTS, ...(stored?.appointments ?? {}) },
+  performance: {
+    ...DEFAULT_PERFORMANCE, ...(stored?.performance ?? {}),
+    targets: { ...DEFAULT_PERFORMANCE.targets, ...(stored?.performance?.targets ?? {}) },
+  },
   push: { ...DEFAULT_ASTRO_SETTINGS.push, ...(stored?.push ?? {}), groups: { ...DEFAULT_ASTRO_SETTINGS.push.groups, ...(stored?.push?.groups ?? {}) } },
 });
 

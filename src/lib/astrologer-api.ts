@@ -21,6 +21,7 @@ import type { EarningsBalance, LedgerEntry, Payout } from "@/modules/earnings/ea
 import type { WaitEntryView } from "@/modules/consultations/consult.waitlist";
 import type { LiveEvent, LiveQueueItem } from "@/modules/live/live.types";
 import type { RemedyCatalogItem, RemedyKind, RemedyRules, RemedySale, RemedyStats, RemedySuggestion } from "@/modules/remedies/remedy.types";
+import type { Kpi, KpiKey, PartnerCustomerDetail, PartnerCustomerRow, PartnerDashboard, PartnerPerformance } from "@/modules/partner-insights/partner-insights.service";
 
 export type { SessionView, ConsultMessage };
 
@@ -171,8 +172,20 @@ export const partnerApi = {
     list: (cursor?: string) => request<{ total: number; items: BlockRow[]; nextCursor: string | null }>(`/api/v1/astrologer/blocks${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
     unblock: (id: string) => request<{ ok: true }>(`/api/v1/astrologer/blocks/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },
+  insights: {
+    dashboard: () => request<PartnerDashboard>("/api/v1/astrologer/insights/dashboard"),
+    performance: () => request<PartnerPerformance>("/api/v1/astrologer/insights/performance"),
+  },
+  customers: {
+    list: () => request<{ rows: PartnerCustomerRow[]; tags: string[]; stats: { customers: number; repeatPct: number; avgSpendPaise: number; earnedPaise: number } }>("/api/v1/astrologer/customers"),
+    get: (key: string) => request<PartnerCustomerDetail>(`/api/v1/astrologer/customers/${encodeURIComponent(key)}`),
+    save: (key: string, data: { note?: string; tags?: string[] }) => request<{ note: string; tags: string[] }>(`/api/v1/astrologer/customers/${encodeURIComponent(key)}`, json("PATCH", data)),
+    block: (key: string, reason = "") => request<{ ok: true }>(`/api/v1/astrologer/customers/${encodeURIComponent(key)}`, json("POST", { action: "block", reason })),
+    forSession: (sessionId: string) => request<{ key: string; name: string; note: string; tags: string[]; sessionsBefore: number }>(`/api/v1/astrologer/customers?session=${encodeURIComponent(sessionId)}`),
+  },
   request,
 };
+export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey };
 
 export type ConsultInbox = { requests: SessionView[]; active: SessionView | null; live: { id: string; title: string; startedAt: string | null } | null; waiting: number; sig: string };
 export type EarningsRules = { holdDays: number; minPayoutPaise: number; cycle: string; cycleWeekday: number; autoCreate: boolean; maxPerRequestPaise: number; tds: { enabled: boolean; ratePct: number; noPanRatePct: number }; requireVerifiedAccount: boolean; commissionPct: number };

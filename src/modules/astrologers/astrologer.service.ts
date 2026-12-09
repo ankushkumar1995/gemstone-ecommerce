@@ -36,6 +36,7 @@ import type {
 } from "./astrologer.types";
 import { REQUIRED_KYC } from "./astrologer.types";
 import type { AdminUpdateDto, ApplyDto, InviteDto, KycSubmitDto, PayoutAccountDto, PresenceDto, SelfUpdateDto } from "./astrologer.schema";
+import { addOnline } from "@/modules/partner-insights/online";
 
 export interface Actor { name: string; kind: "admin" | "self" | "system" }
 
@@ -618,6 +619,7 @@ export const astrologerService = {
       if (gate.gate === "blocked") return fail(AppErrors.forbidden(gate.reason ?? "Sign the partner agreement to go online", { reason: "AGREEMENT_REQUIRED", version: gate.version }));
       if (!channels.chat && !channels.call && !channels.video) return fail(AppErrors.validation("Turn on at least one of chat, call or video"));
       const wasOnline = isOnline(a, s);
+      if (wasOnline) await addOnline(id, a.presence.lastHeartbeatAt, now);
       const updated = await repo.update(id, {
         presence: { ...a.presence, online: true, channels, lastHeartbeatAt: now, onlineSince: wasOnline ? a.presence.onlineSince : now },
         stats: { ...a.stats, missedStreak: 0 },
@@ -628,6 +630,7 @@ export const astrologerService = {
     if (dto.action === "heartbeat") {
       if (!a.presence.online || a.status !== "approved") return ok(toSelf(a, s));
       // The signing deadline passed while online (or a signature was voided): go offline.
+      await addOnline(id, a.presence.lastHeartbeatAt, now);
       const gate = await agreementGate(a);
       if (gate.gate === "blocked") {
         const off = await repo.update(id, {
@@ -641,6 +644,7 @@ export const astrologerService = {
       const updated = await repo.update(id, { presence: { ...a.presence, channels, lastHeartbeatAt: now } });
       return updated ? ok(toSelf(updated, s)) : fail(AppErrors.notFound("Account not found"));
     }
+    if (a.presence.online) await addOnline(id, a.presence.lastHeartbeatAt, now);
     const updated = await repo.update(id, {
       presence: { ...a.presence, online: false, channels },
       activity: a.presence.online ? pushLog(a, entry("presence", "Went offline", "Astrologer")) : a.activity,
@@ -655,6 +659,7 @@ export const astrologerService = {
     const repo = getAstrologerRepository();
     const a = await repo.findById(id);
     if (!a) return fail(AppErrors.notFound("Astrologer not found"));
+    if (a.presence.online) await addOnline(id, a.presence.lastHeartbeatAt, new Date().toISOString());
     const updated = await repo.update(id, { presence: { ...a.presence, online: false }, activity: pushLog(a, entry("presence", `Set offline: ${reason}`, actor)) });
     if (!updated) return fail(AppErrors.notFound("Astrologer not found"));
     try { const { endLiveOf } = await import("@/modules/live"); await endLiveOf(id, actor.name); } catch { /* best effort */ }
@@ -670,6 +675,7 @@ export const astrologerService = {
     if (!a) return;
     const streak = a.stats.missedStreak + 1;
     const goOffline = streak >= s.maxMissedBeforeOffline;
+    if (goOffline && a.presence.online) await addOnline(id, a.presence.lastHeartbeatAt, new Date().toISOString());
     await repo.update(id, {
       stats: { ...a.stats, missedRequests: a.stats.missedRequests + 1, missedStreak: goOffline ? 0 : streak },
       presence: goOffline ? { ...a.presence, online: false } : a.presence,

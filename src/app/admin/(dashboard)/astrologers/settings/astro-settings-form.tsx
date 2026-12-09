@@ -98,6 +98,42 @@ export function AstroSettingsForm() {
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Price = the astrologer&apos;s per-minute rate × the length, paid from the wallet when booking. Commission is the same as for instant chats. Each astrologer turns bookings on and picks channels and lengths on their Schedule page.</p>
       </Card>
       <Card className="space-y-4 p-5">
+        <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner performance</p>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Targets on each astrologer&apos;s Performance page. A number counts only when there is enough data (for example 5+ requests for acceptance).</p>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Num label="Acceptance at least (%)" value={s.performance.targets.acceptancePct} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, acceptancePct: n } })} />
+          <Num label="First reply within (sec)" value={s.performance.targets.replySec} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, replySec: n } })} />
+          <Num label="Rating at least" step={0.1} value={s.performance.targets.rating} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, rating: n } })} />
+          <Num label="Repeat customers at least (%)" value={s.performance.targets.repeatPct} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, repeatPct: n } })} />
+          <Num label="Average session at least (min)" value={s.performance.targets.avgMinutes} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, avgMinutes: n } })} />
+          <Num label="Missed in 7 days at most" value={s.performance.targets.missed7d} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, missed7d: n } })} />
+          <Num label="Complaints in 30 days at most" value={s.performance.targets.complaints30d} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, complaints30d: n } })} />
+          <Num label="Online hours in 7 days at least" value={s.performance.targets.onlineHours7d} onChange={(n) => set("performance", { ...s.performance, targets: { ...s.performance.targets, onlineHours7d: n } })} />
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium" style={{ color: "var(--a-muted)" }}>Tiers shown to partners as goals (lowest first). Leave empty to hide. The fee is informational; you set each astrologer&apos;s commission on their page.</p>
+            <AdminButton variant="outline" disabled={s.performance.tiers.length >= 6} onClick={() => set("performance", { ...s.performance, tiers: [...s.performance.tiers, { name: "New tier", minRating: 0, minSessions: 0, minAcceptancePct: 0, feePct: s.commissionPct }] })}><Plus size={14} /> Add tier</AdminButton>
+          </div>
+          {s.performance.tiers.map((t, i) => {
+            const up = (patch: Partial<typeof t>) => set("performance", { ...s.performance, tiers: s.performance.tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+            return (
+              <div key={i} className="grid items-end gap-3 sm:grid-cols-[1fr_7rem_7rem_7rem_7rem_auto]">
+                <Field label="Name"><AdminInput value={t.name} maxLength={30} onChange={(e) => up({ name: e.target.value })} /></Field>
+                <Num label="Min rating" step={0.1} value={t.minRating} onChange={(n) => up({ minRating: n })} />
+                <Num label="Min sessions" value={t.minSessions} onChange={(n) => up({ minSessions: n })} />
+                <Num label="Min accept %" value={t.minAcceptancePct} onChange={(n) => up({ minAcceptancePct: n })} />
+                <Num label="Fee %" value={t.feePct} onChange={(n) => up({ feePct: n })} />
+                <AdminButton variant="ghost" aria-label="Remove tier" onClick={() => set("performance", { ...s.performance, tiers: s.performance.tiers.filter((_, j) => j !== i) })}><Trash2 size={14} /></AdminButton>
+              </div>
+            );
+          })}
+        </div>
+        <Field label="Customer tags astrologers can use (comma separated)">
+          <AdminInput key={s.performance.customerTags.join("|")} defaultValue={s.performance.customerTags.join(", ")} onBlur={(e) => set("performance", { ...s.performance, customerTags: [...new Set(e.target.value.split(",").map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 12) })} />
+        </Field>
+      </Card>
+      <Card className="space-y-4 p-5">
         <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Onboarding & moderation</p>
         <div className="flex flex-wrap gap-6">
           <Toggle checked={s.requireKycForApproval} onChange={(v) => set("requireKycForApproval", v)} label="Require verified KYC to approve / go online" />

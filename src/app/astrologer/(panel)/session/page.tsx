@@ -389,6 +389,7 @@ function ChatRoom({ id }: { id: string }) {
             </dl>
             {!intake && <p className="mt-2 text-xs" style={{ color: "var(--a-faint)" }}>The customer has not saved birth details. Ask them in the chat.</p>}
           </Card>
+          <CustomerNote sessionId={id} />
           <Card className="p-4">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--a-fg)" }}><IndianRupee size={15} /> This {what}</p>
             <dl className="space-y-2 text-sm">
@@ -419,6 +420,36 @@ function ChatRoom({ id }: { id: string }) {
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** Your private note on this customer (from My customers). Editable here; saved on the server. */
+function CustomerNote({ sessionId }: { sessionId: string }) {
+  const { toast } = useAdminToast();
+  const [d, setD] = useState<{ key: string; note: string; tags: string[]; sessionsBefore: number } | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void partnerApi.customers.forSession(sessionId).then((r) => { if (alive && r.ok) { setD(r.data); setText(r.data.note); } });
+    return () => { alive = false; };
+  }, [sessionId]);
+  if (!d) return null;
+  const save = async () => {
+    setBusy(true);
+    const r = await partnerApi.customers.save(d.key, { note: text });
+    setBusy(false);
+    if (!r.ok) return toast(r.message, "error");
+    setD({ ...d, note: r.data.note });
+    toast("Note saved", "success");
+  };
+  return (
+    <Card className="space-y-2 p-4">
+      <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Your note</p>
+      <p className="text-xs" style={{ color: "var(--a-muted)" }}>{d.sessionsBefore ? `${d.sessionsBefore} earlier ${d.sessionsBefore === 1 ? "session" : "sessions"} with you` : "First session with you"}{d.tags.length ? ` · ${d.tags.join(", ")}` : ""}</p>
+      <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} rows={3} placeholder="Only you see this" className="w-full rounded-lg border px-3 py-2 text-sm" style={{ borderColor: "var(--a-border)", background: "var(--a-surface)", color: "var(--a-fg)" }} />
+      <AdminButton variant="outline" loading={busy} disabled={text.trim() === d.note.trim()} onClick={save}>Save note</AdminButton>
+    </Card>
   );
 }
 

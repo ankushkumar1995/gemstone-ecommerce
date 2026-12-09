@@ -29,10 +29,11 @@ export default function AccountHealthPage() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
+  const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
     const r = await partnerApi.health.get();
-    if (r.ok) { setH(r.data); setErr(null); } else setErr(r.message);
+    if (r.ok) { setH(r.data); setErr(null); setNow(Date.now()); } else setErr(r.message);
   }, []);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
 
@@ -44,7 +45,6 @@ export default function AccountHealthPage() {
   const standing = blockedStatus ? { label: STATUS_META[me.status].label, tone: "rose" as const, help: me.statusReason ?? STATUS_META[me.status].help } :
     s.activeStrikes === 0 ? { label: "Good standing", tone: "green" as const, help: "No active strikes. Keep it up." } :
     { label: `${s.activeStrikes} active ${s.activeStrikes === 1 ? "strike" : "strikes"}`, tone: s.activeStrikes === 1 ? "gold" as const : "rose" as const, help: `Strikes expire after ${h.rules.strikeDays} days. More strikes can lead to suspension.` };
-  const now = Date.now();
   const minC = h.rules.appealMinChars;
 
   const submitAppeal = async () => {

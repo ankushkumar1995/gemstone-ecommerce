@@ -5,7 +5,9 @@
  */
 
 import type { AppointmentPrefs, AppointmentView } from "@/modules/appointments/appointment.service";
-import type { AppointmentSettings, FollowUpSettings } from "@/modules/astro-settings/astro-settings";
+import type { AppointmentSettings, FollowUpSettings, PartnerReferralSettings } from "@/modules/astro-settings/astro-settings";
+import type { PartnerReferralView } from "@/modules/partner-referrals/referral.service";
+import type { MonthSummary, Statement, TaxProfile } from "@/modules/partner-statements/statement.service";
 import type { FollowUpPrefs, PartnerFollowUpView } from "@/modules/follow-ups/follow-up.service";
 import type { HealthItemView, PartnerHealth } from "@/modules/partner-health/health.service";
 import type { ApiResponse } from "@/core/http";
@@ -178,6 +180,14 @@ export const partnerApi = {
     dashboard: () => request<PartnerDashboard>("/api/v1/astrologer/insights/dashboard"),
     performance: () => request<PartnerPerformance>("/api/v1/astrologer/insights/performance"),
   },
+  statements: {
+    list: () => request<{ months: MonthSummary[]; mode: "tax_invoice" | "statement"; profile: TaxProfile }>("/api/v1/astrologer/statements"),
+    get: (month: string) => request<Statement>(`/api/v1/astrologer/statements/${encodeURIComponent(month)}`),
+    saveProfile: (p: Omit<TaxProfile, "updatedAt">) => request<TaxProfile>("/api/v1/astrologer/tax-profile", json("PUT", p)),
+  },
+  referral: {
+    get: () => request<{ enabled: boolean; code: string | null; rules: PartnerReferralSettings; items: PartnerReferralView[]; stats: { invited: number; inProgress: number; earnedPaise: number; possiblePaise: number } }>("/api/v1/astrologer/referral"),
+  },
   health: {
     get: () => request<PartnerHealth>("/api/v1/astrologer/health"),
     appeal: (id: string, text: string) => request<{ item: HealthItemView }>(`/api/v1/astrologer/health/${encodeURIComponent(id)}`, json("POST", { text })),
@@ -199,7 +209,7 @@ export const partnerApi = {
   },
   request,
 };
-export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey, PartnerFollowUpView, FollowUpPrefs, FollowUpSettings, HealthItemView, PartnerHealth };
+export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey, PartnerFollowUpView, FollowUpPrefs, FollowUpSettings, HealthItemView, PartnerHealth, PartnerReferralView, PartnerReferralSettings, MonthSummary, Statement, TaxProfile };
 
 export type ConsultInbox = { requests: SessionView[]; active: SessionView | null; live: { id: string; title: string; startedAt: string | null } | null; waiting: number; sig: string };
 export type EarningsRules = { holdDays: number; minPayoutPaise: number; cycle: string; cycleWeekday: number; autoCreate: boolean; maxPerRequestPaise: number; tds: { enabled: boolean; ratePct: number; noPanRatePct: number }; requireVerifiedAccount: boolean; commissionPct: number };

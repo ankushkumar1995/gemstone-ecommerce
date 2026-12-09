@@ -644,5 +644,8 @@ export function maybeRunEarningsJobs(everyMs = 10 * 60_000): void {
   running = (async () => {
     await earningsService.reconcile().catch(() => undefined);
     await earningsService.runWeekly(false).catch(() => undefined);
+    // Partner referral bonuses (lazy import: no cycle with earnings).
+    await import("@/modules/partner-referrals").then((m) => m.partnerReferralService.sweep()).catch(() => undefined);
+    await import("@/modules/follow-ups").then((m) => m.followUpService.sweep()).catch(() => undefined);
   })().finally(() => { running = null; });
 }

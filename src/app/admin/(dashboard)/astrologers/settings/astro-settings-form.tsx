@@ -98,6 +98,37 @@ export function AstroSettingsForm() {
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Price = the astrologer&apos;s per-minute rate × the length, paid from the wallet when booking. Commission is the same as for instant chats. Each astrologer turns bookings on and picks channels and lengths on their Schedule page.</p>
       </Card>
       <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner monthly statements</p>
+          <Toggle checked={s.partnerInvoice.gstOnFee} onChange={(v) => set("partnerInvoice", { ...s.partnerInvoice, gstOnFee: v })} label="Issue a GST tax invoice for the platform fee" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Company legal name"><AdminInput value={s.partnerInvoice.legalName} maxLength={160} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, legalName: e.target.value })} /></Field>
+          <Field label="GSTIN"><AdminInput value={s.partnerInvoice.gstin} maxLength={15} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, gstin: e.target.value.toUpperCase() })} /></Field>
+          <Field label="GST state code (2 digits)"><AdminInput value={s.partnerInvoice.stateCode} maxLength={2} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, stateCode: e.target.value.replace(/\D/g, "") })} /></Field>
+          <Field label="PAN"><AdminInput value={s.partnerInvoice.pan} maxLength={10} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, pan: e.target.value.toUpperCase() })} /></Field>
+          <Field label="CIN"><AdminInput value={s.partnerInvoice.cin} maxLength={30} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, cin: e.target.value.toUpperCase() })} /></Field>
+          <Field label="SAC"><AdminInput value={s.partnerInvoice.sac} maxLength={8} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, sac: e.target.value.replace(/\D/g, "") })} /></Field>
+          <Num label="GST on the fee (%)" value={s.partnerInvoice.feeGstPct} onChange={(n) => set("partnerInvoice", { ...s.partnerInvoice, feeGstPct: n })} />
+        </div>
+        <Field label="Registered address"><AdminInput value={s.partnerInvoice.address} maxLength={400} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, address: e.target.value })} /></Field>
+        <Field label="Footer note (optional)"><AdminInput value={s.partnerInvoice.footer} maxLength={500} onChange={(e) => set("partnerInvoice", { ...s.partnerInvoice, footer: e.target.value })} /></Field>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Partners get a monthly earnings statement from the ledger. With the toggle on and a GSTIN filled, they also get a tax invoice for the platform fee (GST counted inside the fee). Confirm with your CA before turning it on.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner referrals (astrologer brings astrologer)</p>
+          <Toggle checked={s.partnerReferral.enabled} onChange={(v) => set("partnerReferral", { ...s.partnerReferral, enabled: v })} label="Programme open" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Num label="Bonus (₹)" value={s.partnerReferral.bonus} onChange={(n) => set("partnerReferral", { ...s.partnerReferral, bonus: n })} />
+          <Num label="Paid sessions needed" value={s.partnerReferral.targetSessions} onChange={(n) => set("partnerReferral", { ...s.partnerReferral, targetSessions: n })} />
+          <Num label="Within (days of approval)" value={s.partnerReferral.windowDays} onChange={(n) => set("partnerReferral", { ...s.partnerReferral, windowDays: n })} />
+          <Num label="Bonuses per partner per year (0 = no limit)" value={s.partnerReferral.yearCap} onChange={(n) => set("partnerReferral", { ...s.partnerReferral, yearCap: n })} />
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Codes only count while the programme is open. Same mobile, email, PAN, bank or UPI as the referrer is rejected automatically. See every referral on the Partner Referrals page.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
         <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Account health (strikes and appeals)</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <Num label="A strike counts for (days)" value={s.health.strikeDays} onChange={(n) => set("health", { ...s.health, strikeDays: n })} />

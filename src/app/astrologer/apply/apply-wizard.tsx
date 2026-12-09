@@ -80,7 +80,13 @@ export function ApplyWizard() {
     const r = await partnerApi.request<PartnerAgreementView | null>("/api/v1/agreements/current");
     if (r.ok) setAgreement(r.data);
   };
-  useOnMount(() => { void loadAgreement(); });
+  // Referral link: /astrologer/apply?ref=AU-XXXX (also editable on the last step).
+  const [refCode, setRefCode] = useState("");
+  useOnMount(() => {
+    void loadAgreement();
+    const ref = new URLSearchParams(window.location.search).get("ref");
+    if (ref && /^AU-[A-Z0-9]{3,10}$/i.test(ref.trim())) setRefCode(ref.trim().toUpperCase());
+  });
 
   const next = () => {
     const e = stepIssues(step, f);
@@ -102,6 +108,7 @@ export function ApplyWizard() {
       languages: f.languages, expertise: f.expertise, categories: f.categories,
       rates: { chat: Number(f.chat) || 0, call: Number(f.call) || 0, video: Number(f.video) || 0 },
       acceptTerms: true,
+      ...(refCode.trim() ? { referralCode: refCode.trim().toUpperCase() } : {}),
       ...(agreement ? { agreementSeen: { agreementId: agreement.id, contentHash: agreement.contentHash as string } } : {}),
     });
     if (!res.ok) {
@@ -181,6 +188,9 @@ export function ApplyWizard() {
                 </Field>
               ))}
             </div>
+            <Field label="Referral code (optional)" hint="If another AstroUnkle astrologer invited you">
+              <AdminInput value={refCode} maxLength={14} onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="AU-XXXXXX" />
+            </Field>
             {agreement ? (
               <div className="rounded-xl border p-4" style={{ borderColor: "var(--a-border)" }}>
                 <div className="flex flex-wrap items-center justify-between gap-3">

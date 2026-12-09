@@ -6,6 +6,7 @@ import { applySchema, astrologerService } from "@/modules/astrologers";
 import { astrologerAuthService, setAstroCookies } from "@/modules/astrologer-auth";
 import { body, fingerprintOf, limit } from "@/modules/astrologer-auth/http";
 import { clientIp } from "@/core/rate-limit";
+import { partnerReferralService } from "@/modules/partner-referrals";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.ok) return jsonError(parsed.error);
     const res = await astrologerService.apply(parsed.value, { ip: clientIp(request.headers), userAgent: request.headers.get("user-agent") ?? "" });
     if (!res.ok) return jsonError(res.error);
+    await partnerReferralService.attach(res.value.id, res.value.displayName, parsed.value.referralCode);
     const tokens = await astrologerAuthService.issueFor(res.value.id, await fingerprintOf(request));
     const out = jsonOk({ id: res.value.id, status: res.value.status }, 201);
     setAstroCookies(out, tokens);

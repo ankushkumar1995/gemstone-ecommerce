@@ -12,6 +12,7 @@ import { FileText, ShieldCheck } from "lucide-react";
 import { Badge, Card, PageHeader, StatsSkeleton, useAdminToast, useOnMount } from "@/app/admin/_components";
 import { partnerApi, type EarningsRules, type TdsYear } from "@/lib/astrologer-api";
 import { usePartner } from "../../_components/partner-context";
+import { StatementsCard } from "./statements-card";
 
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -26,7 +27,8 @@ export default function TaxPage() {
   const t = data.rules.tds;
   return (
     <div className="space-y-6">
-      <PageHeader title="Tax & TDS" subtitle="TDS deducted from your payouts, by financial year (April to March)." />
+      <PageHeader title="Tax & invoices" subtitle="Monthly statements, your GST details, and TDS on payouts by financial year (April to March)." />
+      <StatementsCard />
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="space-y-2 p-5">
           <p className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--a-fg)" }}><ShieldCheck size={15} /> PAN</p>

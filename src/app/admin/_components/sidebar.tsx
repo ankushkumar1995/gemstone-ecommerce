@@ -112,6 +112,7 @@ const groups: NavGroup[] = [
       { label: "Dream Meaning", href: "/admin/dreams", icon: Moon },
       { label: "Moderation", href: "/admin/moderation", icon: Flag },
       { label: "Partner Health", href: "/admin/astrologers/health", icon: HeartPulse },
+      { label: "Partner Referrals", href: "/admin/astrologers/referrals", icon: Gift },
       { label: "Partner Agreements", href: "/admin/astrologers/agreements", icon: FileSignature },
       { label: "Announcements", href: "/admin/astrologers/announcements", icon: Megaphone },
       { label: "Program Settings", href: "/admin/astrologers/settings", icon: Settings },

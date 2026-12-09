@@ -96,6 +96,10 @@ export interface AstroProgramSettings {
   followUps: FollowUpSettings;
   /** Partner account health: strikes, warnings, penalties and appeals. */
   health: HealthSettings;
+  /** Astrologers referring new astrologers (bonus paid into earnings). */
+  partnerReferral: PartnerReferralSettings;
+  /** Company details on partner monthly statements / tax invoices. */
+  partnerInvoice: PartnerInvoiceSettings;
   updatedAt?: string;
 }
 /**
@@ -219,6 +223,17 @@ export const DEFAULT_HEALTH: HealthSettings = {
   strikeDays: 90, appealDays: 7, appealMinChars: 30,
   policy: "Warnings are reminders and have no penalty. A strike is for a clear breach of the partner agreement (sharing contact details, abuse, fake sessions) and expires after 90 days. A penalty takes back an earning after a valid complaint. Repeated strikes can lead to suspension or removal. You can appeal a strike or penalty once, within 7 days.",
 };
+/** Partner refers partner: bonus when the new partner is approved and does 	argetSessions paid sessions within windowDays of approval. */
+export interface PartnerReferralSettings { enabled: boolean; bonus: number; targetSessions: number; windowDays: number; yearCap: number }
+export const DEFAULT_PARTNER_REFERRAL: PartnerReferralSettings = { enabled: false, bonus: 1000, targetSessions: 50, windowDays: 60, yearCap: 20 };
+/**
+ * Monthly partner statement. With gstOnFee on and a GSTIN set it is a tax
+ * invoice for the platform fee (GST shown inside the fee, CGST+SGST in the
+ * same state, IGST otherwise). Otherwise it is an earnings statement only.
+ * Confirm with the company's CA before turning GST on.
+ */
+export interface PartnerInvoiceSettings { legalName: string; address: string; stateCode: string; gstin: string; pan: string; cin: string; sac: string; gstOnFee: boolean; feeGstPct: number; footer: string }
+export const DEFAULT_PARTNER_INVOICE: PartnerInvoiceSettings = { legalName: "", address: "", stateCode: "", gstin: "", pan: "", cin: "", sac: "998599", gstOnFee: false, feeGstPct: 18, footer: "" };
 export const DEFAULT_FOLLOWUPS: FollowUpSettings = { enabled: true, defaultOffer: true, defaultWindowHours: 48, replyHours: 24, minPaidMinutes: 3, questionMaxChars: 300, replyMinChars: 10, replyMaxChars: 500 };
 export const DEFAULT_PERFORMANCE: PerformanceSettings = {
   targets: { acceptancePct: 90, replySec: 30, rating: 4.5, repeatPct: 30, avgMinutes: 8, missed7d: 3, complaints30d: 2, onlineHours7d: 30 },
@@ -429,6 +444,8 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   performance: DEFAULT_PERFORMANCE,
   followUps: DEFAULT_FOLLOWUPS,
   health: DEFAULT_HEALTH,
+  partnerReferral: DEFAULT_PARTNER_REFERRAL,
+  partnerInvoice: DEFAULT_PARTNER_INVOICE,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
@@ -552,6 +569,25 @@ export const astroSettingsSchema = z.object({
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
   }),
+  partnerInvoice: z.object({
+    legalName: z.string().trim().max(160),
+    address: z.string().trim().max(400),
+    stateCode: z.string().trim().regex(/^(\d{2})?$/, "Two-digit GST state code"),
+    gstin: z.string().trim().toUpperCase().regex(/^([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])?$/, "GSTIN must look like 08ABCDE1234F1Z5"),
+    pan: z.string().trim().toUpperCase().regex(/^([A-Z]{5}[0-9]{4}[A-Z])?$/, "PAN must look like ABCDE1234F"),
+    cin: z.string().trim().max(30),
+    sac: z.string().trim().regex(/^\d{4,8}$/, "SAC is 4 to 8 digits"),
+    gstOnFee: z.boolean(),
+    feeGstPct: z.number().min(0).max(40),
+    footer: z.string().trim().max(500),
+  }),
+  partnerReferral: z.object({
+    enabled: z.boolean(),
+    bonus: z.number().int().min(0).max(100_000),
+    targetSessions: z.number().int().min(1).max(10_000),
+    windowDays: z.number().int().min(7).max(365),
+    yearCap: z.number().int().min(0).max(1000),
+  }),
   health: z.object({
     strikeDays: z.number().int().min(7).max(365),
     appealDays: z.number().int().min(1).max(60),
@@ -668,6 +704,8 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   appointments: { ...DEFAULT_APPOINTMENTS, ...(stored?.appointments ?? {}) },
   followUps: { ...DEFAULT_FOLLOWUPS, ...(stored?.followUps ?? {}) },
   health: { ...DEFAULT_HEALTH, ...(stored?.health ?? {}) },
+  partnerReferral: { ...DEFAULT_PARTNER_REFERRAL, ...(stored?.partnerReferral ?? {}) },
+  partnerInvoice: { ...DEFAULT_PARTNER_INVOICE, ...(stored?.partnerInvoice ?? {}) },
   performance: {
     ...DEFAULT_PERFORMANCE, ...(stored?.performance ?? {}),
     targets: { ...DEFAULT_PERFORMANCE.targets, ...(stored?.performance?.targets ?? {}) },

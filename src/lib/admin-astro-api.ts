@@ -270,6 +270,13 @@ export const partnerHealthAdminApi = {
   withdraw: (id: string, reason: string) => request<{ item: import("@/modules/partner-health/health.service").AdminHealthItemView }>(`/api/v1/admin/partner-health/${encodeURIComponent(id)}`, json("PATCH", { action: "withdraw", reason })),
 };
 
+/* ---------- Partner referrals ---------- */
+export type { AdminReferralView } from "@/modules/partner-referrals/referral.service";
+export const partnerReferralAdminApi = {
+  list: (f: { status?: string; before?: string } = {}) => request<{ items: import("@/modules/partner-referrals/referral.service").AdminReferralView[]; nextBefore: string | null }>(`/api/v1/admin/partner-referrals?${qs({ status: f.status, before: f.before })}`),
+  reject: (id: string, reason: string) => request<{ ok: true }>(`/api/v1/admin/partner-referrals/${encodeURIComponent(id)}`, json("PATCH", { reason })),
+};
+
 /* ---------- Booked appointments ---------- */
 export type AdminAppointment = AppointmentView & { customerId: string; paid: { cashPaise: number; promoPaise: number }; settledAt: string | null; reschedules: { from: string; to: string; at: string; by: string }[]; sessionIds: string[] };
 export type AdminAppointmentStats = { byStatus: Record<string, number>; total: number; grossPaise: number; refundPaise: number };

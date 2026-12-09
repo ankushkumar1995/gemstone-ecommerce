@@ -66,6 +66,8 @@ export const applySchema = z.object({
   password: z.string().min(8).max(72),
   rates: z.object({ chat: rate, call: rate, video: rate }).partial().optional(),
   acceptTerms: z.literal(true, { message: "Please confirm you have read the partner agreement" }),
+  /** Another partner's referral code (AU-XXXX), from the ?ref= link or typed in. */
+  referralCode: z.string().trim().max(20).optional(),
   /** The agreement version the applicant opened (required once one is published). */
   agreementSeen: z.object({
     agreementId: z.string().trim().min(1).max(60),

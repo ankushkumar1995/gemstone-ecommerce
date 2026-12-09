@@ -43,6 +43,7 @@ import {
   Music,
   Sun,
   Moon,
+  Flag,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,7 @@ const groups: NavGroup[] = [
       { label: "Ask AstroUnkle", href: "/admin/ask", icon: Sparkles },
       { label: "Daily Rashifal", href: "/admin/rashifal", icon: Sun },
       { label: "Dream Meaning", href: "/admin/dreams", icon: Moon },
+      { label: "Moderation", href: "/admin/moderation", icon: Flag },
       { label: "Partner Agreements", href: "/admin/astrologers/agreements", icon: FileSignature },
       { label: "Announcements", href: "/admin/astrologers/announcements", icon: Megaphone },
       { label: "Program Settings", href: "/admin/astrologers/settings", icon: Settings },

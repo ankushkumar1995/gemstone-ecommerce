@@ -77,3 +77,20 @@ The AstroUnkle app (`d:\PrepMasterProject\astrounkle-app`, Expo SDK 58) runs in 
 - **Deploy reminders**:
   - `OTP_DEMO_MODE=true` is for testing only. Remove it before the public launch.
   - Run `scripts/optimize-astro-photos.ts` once on the live DB: first without `--apply` to see the list, then with `--apply`.
+
+## Play Store launch (organization account ready)
+
+Done in code (6 Nov 2026):
+- SMS: `src/core/sms.ts` has MSG91 (Flow API). Env `SMS_PROVIDER=msg91`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_OTP_TEMPLATE_ID`, `SMS_OTP_VAR` (default `OTP`).
+- Reviewer login: `OTP_TEST_PHONES` + `OTP_TEST_CODE` (no SMS, code never returned).
+- Account deletion: `DELETE` flow at `/api/v1/account/delete` (blocks on open consult, booked appointment, pooja in progress, undelivered order; wallet loss must be accepted), app `delete-account.tsx` (Settings), web `/delete-account`.
+- Legal pages: `/privacy-policy`, `/terms` (with `#community`), `/refund-policy` (`src/lib/legal.ts`), linked in app Settings and the sign-in screen.
+- Reports: `src/modules/content-reports` (live, live comment, AI palm/face/rashifal; 3 reports auto-hide a comment), `POST /api/v1/content-reports`, admin `/admin/moderation`. App `components/report/ReportSheet.tsx` (live rail "Report", long-press a comment, under palm/face/rashifal).
+- Sample screens hidden: `astrounkle-app/src/config/hiddenRoutes.ts` (+ `hideable()` in `components/common/ComingSoon.tsx`). My Astro now uses the real chart from the rashifal API.
+
+Still open:
+- [ ] Billing decision: Play Billing or India alternative billing for wallet-based digital services.
+- [ ] MSG91 account + DLT template, then remove `OTP_DEMO_MODE` on the live project.
+- [ ] Company legal name, address, Grievance Officer in `src/lib/legal.ts` / `BRAND.legalName`.
+- [ ] Play Console forms (answers in the session artifact "Play Console answers").
+- [ ] Production AAB: `eas build --profile production --platform android`, submit to internal track.

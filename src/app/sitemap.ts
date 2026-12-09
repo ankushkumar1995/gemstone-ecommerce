@@ -39,6 +39,9 @@ const STATIC_ROUTES: Array<{
   { path: "/contact", changeFrequency: "monthly", priority: 0.6 },
   { path: "/faq", changeFrequency: "monthly", priority: 0.5 },
   { path: "/policies", changeFrequency: "yearly", priority: 0.4 },
+    { path: "/privacy-policy", changeFrequency: "yearly", priority: 0.3 },
+    { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
+    { path: "/refund-policy", changeFrequency: "yearly", priority: 0.3 },
   { path: "/track-order", changeFrequency: "monthly", priority: 0.4 },
 ];
 

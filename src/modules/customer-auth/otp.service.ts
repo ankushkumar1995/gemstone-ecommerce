@@ -12,7 +12,10 @@ import "server-only";
  *               (e.g. typed by admin or at checkout) → that account, now verified.
  *               nobody → new account (name filled in later in profile setup).
  *
- * Delivery: SMS through core/sms. No provider yet → the code is returned in
+ * Test numbers (OTP_TEST_PHONES + OTP_TEST_CODE, for the Play reviewer): no
+ * SMS, the fixed code works, it is never returned in the response.
+ *
+ * Delivery: SMS through core/sms (MSG91). Not delivered → the code is returned in
  * the response (shown on screen) outside production, or in production only
  * with OTP_DEMO_MODE=true. Responses never reveal whether a number is registered.
  */
@@ -46,6 +49,12 @@ export function normalizePhone(raw: string): string | null {
 
 export const demoOtpAllowed = () => env.NODE_ENV !== "production" || env.OTP_DEMO_MODE === "true";
 
+/** Store review / QA numbers (OTP_TEST_PHONES) that use the fixed OTP_TEST_CODE. */
+function isTestPhone(phone: string): boolean {
+  if (!env.OTP_TEST_CODE || !env.OTP_TEST_PHONES) return false;
+  return env.OTP_TEST_PHONES.split(",").map((p) => normalizePhone(p.trim())).includes(phone);
+}
+
 async function models() {
   const { connectMongoose } = await import("@/core/db/mongoose");
   await connectMongoose();
@@ -78,9 +87,18 @@ export const otpService = {
       return fail(AppErrors.rateLimited("Too many codes requested. Please try again in an hour.", { reason: "HOURLY_LIMIT" }));
     }
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const testCode = isTestPhone(phone) ? env.OTP_TEST_CODE : undefined;
+    const code = testCode ?? String(randomInt(0, 1_000_000)).padStart(6, "0");
     const createdAt = new Date(now);
-    const sms = await sendSms({ to: phone, text: `${code} is your ${BRAND.name} login code. Valid for 5 minutes. Do not share it with anyone.`, templateId: env.SMS_OTP_TEMPLATE_ID });
+    const sms = testCode
+      ? { delivered: true, provider: "test", reason: undefined }
+      : await sendSms({
+          to: phone,
+          text: `${code} is your ${BRAND.name} login code. Valid for 5 minutes. Do not share it with anyone.`,
+          templateId: env.SMS_OTP_TEMPLATE_ID,
+          vars: { [env.SMS_OTP_VAR || "OTP"]: code },
+        });
+    if (testCode) logger.info("customer otp: test number used", { phone: maskPhone(phone) });
     if (!sms.delivered && !demoOtpAllowed()) {
       logger.error("customer otp not delivered", { phone: maskPhone(phone), reason: sms.reason });
       return fail(AppErrors.internal("We could not send the code right now. Please try again in a minute."));

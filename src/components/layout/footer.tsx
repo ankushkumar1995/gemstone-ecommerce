@@ -41,6 +41,10 @@ const columns = [
     links: [
       { label: "Track Order", href: "/track-order" },
       { label: "Shipping & Returns", href: "/policies" },
+      { label: "Refund Policy", href: "/refund-policy" },
+      { label: "Privacy Policy", href: "/privacy-policy" },
+      { label: "Terms of Use", href: "/terms" },
+      { label: "Delete Account", href: "/delete-account" },
       { label: "Contact Us", href: "/contact" },
       { label: "FAQs", href: "/faq" },
     ],

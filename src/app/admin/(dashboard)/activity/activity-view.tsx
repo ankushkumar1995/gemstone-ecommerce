@@ -20,6 +20,7 @@ import {
   Sparkles,
   ShieldCheck,
   Flame,
+  Flag,
   type LucideIcon,
 } from "lucide-react";
 import type { AuditEntry, AuditEntity, AuditAction } from "@/modules/audit";
@@ -59,6 +60,7 @@ const ENTITY_ICON: Record<AuditEntity, LucideIcon> = {
   payout: ShoppingCart,
   agreement: FileText,
   dream: Sparkles,
+  report: Flag,
 };
 
 function actionTone(a: AuditAction): "muted" | "gold" | "green" | "blue" | "rose" | "royal" {

@@ -250,6 +250,15 @@ export const dreamAdminApi = {
   saveSettings: (s: Partial<DreamSettings>) => request<DreamSettings>("/api/v1/admin/dreams/settings", json("PATCH", s)),
 };
 
+/* ---------- Content reports (live, comments, AI answers) ---------- */
+export type { ReportRow, ReportStats } from "@/modules/content-reports/report.service";
+export const reportAdminApi = {
+  list: (f: { status?: string; kind?: string; before?: string } = {}) =>
+    request<{ stats: import("@/modules/content-reports/report.service").ReportStats | null; rows: import("@/modules/content-reports/report.service").ReportRow[]; nextBefore: string | null }>(`/api/v1/admin/moderation?${qs({ status: f.status, kind: f.kind, before: f.before })}`),
+  resolve: (id: string, status: "actioned" | "dismissed", note: string) => request<{ updated: number }>(`/api/v1/admin/moderation/${encodeURIComponent(id)}`, json("PATCH", { status, note, all: true })),
+  hideComment: (id: string) => request<{ ok: true }>(`/api/v1/admin/moderation/${encodeURIComponent(id)}`, json("POST", { action: "hide" })),
+};
+
 /* ---------- Booked appointments ---------- */
 export type AdminAppointment = AppointmentView & { customerId: string; paid: { cashPaise: number; promoPaise: number }; settledAt: string | null; reschedules: { from: string; to: string; at: string; by: string }[]; sessionIds: string[] };
 export type AdminAppointmentStats = { byStatus: Record<string, number>; total: number; grossPaise: number; refundPaise: number };

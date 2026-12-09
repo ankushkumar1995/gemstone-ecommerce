@@ -90,6 +90,12 @@ export const customerApi = {
 
   me: () => request<{ customer: CustomerPublic }>("/api/v1/account/me"),
 
+  deletion: {
+    preview: () => request<{ walletPaise: number; blockers: { code: string; message: string; count: number }[] }>("/api/v1/account/delete"),
+    remove: (input: { confirm: string; acceptWalletLoss?: boolean; reason?: string }) =>
+      request<{ deleted: true }>("/api/v1/account/delete", { method: "POST", body: JSON.stringify(input) }),
+  },
+
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ ok: boolean }>("/api/v1/account/change-password", {
       method: "POST",

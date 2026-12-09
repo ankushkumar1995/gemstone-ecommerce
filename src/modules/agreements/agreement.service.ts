@@ -313,7 +313,7 @@ export const agreementService = {
     let destinationMasked = maskPhone(a.phone ?? "");
     let delivered = false;
     const sms: SmsResult = a.phone
-      ? await sendSms({ to: a.phone, text: smsText, templateId: env.SMS_OTP_TEMPLATE_ID })
+      ? await sendSms({ to: a.phone, text: smsText, templateId: env.SMS_OTP_TEMPLATE_ID, vars: { [env.SMS_OTP_VAR || "OTP"]: code } })
       : { delivered: false, provider: null, reason: "invalid_number" };
     delivered = sms.delivered;
 

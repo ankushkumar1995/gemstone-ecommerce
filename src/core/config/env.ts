@@ -55,6 +55,13 @@ const schema = z.object({
   SMS_API_KEY: z.string().optional(),
   SMS_SENDER_ID: z.string().optional(),
   SMS_OTP_TEMPLATE_ID: z.string().optional(),
+  /** Variable name in the MSG91 template (##OTP## → "OTP"). */
+  SMS_OTP_VAR: z.string().optional(),
+  // Store review / QA login: comma separated 10-digit numbers that sign in
+  // with the fixed OTP_TEST_CODE (6 digits). No SMS is sent and the code is
+  // never returned by the API. Keep the list short and remove after review.
+  OTP_TEST_PHONES: z.string().optional(),
+  OTP_TEST_CODE: z.string().regex(/^\d{6}$/).optional(),
 
   // Demo builds only: "true" returns the OTP in the API response (shown on
   // screen) when no SMS provider is connected, EVEN in production. Never set
@@ -121,6 +128,9 @@ const parsed = schema.safeParse({
   SMS_API_KEY: process.env.SMS_API_KEY,
   SMS_SENDER_ID: process.env.SMS_SENDER_ID,
   SMS_OTP_TEMPLATE_ID: process.env.SMS_OTP_TEMPLATE_ID,
+  SMS_OTP_VAR: process.env.SMS_OTP_VAR || undefined,
+  OTP_TEST_PHONES: process.env.OTP_TEST_PHONES || undefined,
+  OTP_TEST_CODE: process.env.OTP_TEST_CODE || undefined,
   OTP_DEMO_MODE: process.env.OTP_DEMO_MODE as "true" | "false" | undefined,
   CRON_SECRET: process.env.CRON_SECRET || undefined,
   LIVEKIT_URL: process.env.LIVEKIT_URL || undefined,

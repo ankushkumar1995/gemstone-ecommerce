@@ -45,6 +45,7 @@ import {
   Moon,
   Flag,
   HeartPulse,
+  UserX,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,7 @@ const groups: NavGroup[] = [
       { label: "Moderation", href: "/admin/moderation", icon: Flag },
       { label: "Partner Health", href: "/admin/astrologers/health", icon: HeartPulse },
       { label: "Partner Referrals", href: "/admin/astrologers/referrals", icon: Gift },
+      { label: "Partner Deletions", href: "/admin/astrologers/deletions", icon: UserX },
       { label: "Partner Agreements", href: "/admin/astrologers/agreements", icon: FileSignature },
       { label: "Announcements", href: "/admin/astrologers/announcements", icon: Megaphone },
       { label: "Program Settings", href: "/admin/astrologers/settings", icon: Settings },

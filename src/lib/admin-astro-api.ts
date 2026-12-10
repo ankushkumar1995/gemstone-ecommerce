@@ -277,6 +277,13 @@ export const partnerReferralAdminApi = {
   reject: (id: string, reason: string) => request<{ ok: true }>(`/api/v1/admin/partner-referrals/${encodeURIComponent(id)}`, json("PATCH", { reason })),
 };
 
+/* ---------- Partner account deletions ---------- */
+export type { AdminDeletionView } from "@/modules/partner-privacy/privacy.service";
+export const partnerDeletionAdminApi = {
+  list: (status?: string) => request<{ items: import("@/modules/partner-privacy/privacy.service").AdminDeletionView[]; due: number; open: number }>(`/api/v1/admin/partner-deletions?${qs({ status })}`),
+  complete: (id: string, note: string, force: boolean) => request<{ ok: true }>(`/api/v1/admin/partner-deletions/${encodeURIComponent(id)}`, json("POST", { note, force })),
+};
+
 /* ---------- Booked appointments ---------- */
 export type AdminAppointment = AppointmentView & { customerId: string; paid: { cashPaise: number; promoPaise: number }; settledAt: string | null; reschedules: { from: string; to: string; at: string; by: string }[]; sessionIds: string[] };
 export type AdminAppointmentStats = { byStatus: Record<string, number>; total: number; grossPaise: number; refundPaise: number };

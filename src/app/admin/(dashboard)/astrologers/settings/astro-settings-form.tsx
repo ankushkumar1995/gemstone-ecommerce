@@ -98,6 +98,15 @@ export function AstroSettingsForm() {
         <p className="text-xs" style={{ color: "var(--a-muted)" }}>Price = the astrologer&apos;s per-minute rate × the length, paid from the wallet when booking. Commission is the same as for instant chats. Each astrologer turns bookings on and picks channels and lengths on their Schedule page.</p>
       </Card>
       <Card className="space-y-4 p-5">
+        <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner data and privacy</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Num label="Deletion grace period (days)" hint="The partner can cancel until then" value={s.partnerPrivacy.deletionGraceDays} onChange={(n) => set("partnerPrivacy", { ...s.partnerPrivacy, deletionGraceDays: n })} />
+          <Num label="Full data archive every (days)" hint="0 = no limit" value={s.partnerPrivacy.fullExportEveryDays} onChange={(n) => set("partnerPrivacy", { ...s.partnerPrivacy, fullExportEveryDays: n })} />
+          <Field label="Grievance Officer email"><AdminInput type="email" value={s.partnerPrivacy.grievanceEmail} maxLength={180} onChange={(e) => set("partnerPrivacy", { ...s.partnerPrivacy, grievanceEmail: e.target.value.trim() })} /></Field>
+        </div>
+        <p className="text-xs" style={{ color: "var(--a-muted)" }}>Deletion requests show on the Partner Deletions page. Complete each one after the grace period and the final payout.</p>
+      </Card>
+      <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-semibold" style={{ color: "var(--a-fg)" }}>Partner monthly statements</p>
           <Toggle checked={s.partnerInvoice.gstOnFee} onChange={(v) => set("partnerInvoice", { ...s.partnerInvoice, gstOnFee: v })} label="Issue a GST tax invoice for the platform fee" />

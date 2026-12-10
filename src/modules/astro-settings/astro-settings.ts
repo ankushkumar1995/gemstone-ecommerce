@@ -100,6 +100,8 @@ export interface AstroProgramSettings {
   partnerReferral: PartnerReferralSettings;
   /** Company details on partner monthly statements / tax invoices. */
   partnerInvoice: PartnerInvoiceSettings;
+  /** Partner data rights: deletion grace period, full export interval. */
+  partnerPrivacy: PartnerPrivacySettings;
   updatedAt?: string;
 }
 /**
@@ -234,6 +236,9 @@ export const DEFAULT_PARTNER_REFERRAL: PartnerReferralSettings = { enabled: fals
  */
 export interface PartnerInvoiceSettings { legalName: string; address: string; stateCode: string; gstin: string; pan: string; cin: string; sac: string; gstOnFee: boolean; feeGstPct: number; footer: string }
 export const DEFAULT_PARTNER_INVOICE: PartnerInvoiceSettings = { legalName: "", address: "", stateCode: "", gstin: "", pan: "", cin: "", sac: "998599", gstOnFee: false, feeGstPct: 18, footer: "" };
+/** Partner data rights (DPDP Act). Deletion waits deletionGraceDays (cancel any time), then an admin completes it after the final payout. */
+export interface PartnerPrivacySettings { deletionGraceDays: number; fullExportEveryDays: number; grievanceEmail: string }
+export const DEFAULT_PARTNER_PRIVACY: PartnerPrivacySettings = { deletionGraceDays: 30, fullExportEveryDays: 7, grievanceEmail: "" };
 export const DEFAULT_FOLLOWUPS: FollowUpSettings = { enabled: true, defaultOffer: true, defaultWindowHours: 48, replyHours: 24, minPaidMinutes: 3, questionMaxChars: 300, replyMinChars: 10, replyMaxChars: 500 };
 export const DEFAULT_PERFORMANCE: PerformanceSettings = {
   targets: { acceptancePct: 90, replySec: 30, rating: 4.5, repeatPct: 30, avgMinutes: 8, missed7d: 3, complaints30d: 2, onlineHours7d: 30 },
@@ -446,6 +451,7 @@ export const DEFAULT_ASTRO_SETTINGS: AstroProgramSettings = {
   health: DEFAULT_HEALTH,
   partnerReferral: DEFAULT_PARTNER_REFERRAL,
   partnerInvoice: DEFAULT_PARTNER_INVOICE,
+  partnerPrivacy: DEFAULT_PARTNER_PRIVACY,
   push: {
     enabled: true,
     groups: { live: true, reminders: true, chat: true, wallet: true, orders: true, astro: true, daily: true },
@@ -568,6 +574,11 @@ export const astroSettingsSchema = z.object({
     minAge: z.number().int().min(18).max(40),
     showHealthAge: z.boolean(),
     showAstroLink: z.boolean(),
+  }),
+  partnerPrivacy: z.object({
+    deletionGraceDays: z.number().int().min(0).max(90),
+    fullExportEveryDays: z.number().int().min(0).max(90),
+    grievanceEmail: z.string().trim().max(180).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email"),
   }),
   partnerInvoice: z.object({
     legalName: z.string().trim().max(160),
@@ -706,6 +717,7 @@ const merge = (stored: Partial<AstroProgramSettings> | undefined): AstroProgramS
   health: { ...DEFAULT_HEALTH, ...(stored?.health ?? {}) },
   partnerReferral: { ...DEFAULT_PARTNER_REFERRAL, ...(stored?.partnerReferral ?? {}) },
   partnerInvoice: { ...DEFAULT_PARTNER_INVOICE, ...(stored?.partnerInvoice ?? {}) },
+  partnerPrivacy: { ...DEFAULT_PARTNER_PRIVACY, ...(stored?.partnerPrivacy ?? {}) },
   performance: {
     ...DEFAULT_PERFORMANCE, ...(stored?.performance ?? {}),
     targets: { ...DEFAULT_PERFORMANCE.targets, ...(stored?.performance?.targets ?? {}) },

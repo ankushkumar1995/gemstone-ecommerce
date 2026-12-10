@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Gem, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, FileCheck2, X, BellRing, MessagesSquare, History, CalendarDays, CalendarClock,
@@ -24,7 +24,6 @@ import { BreakBanner, BreakButton } from "./break-control";
 import { InstallNudge } from "./pwa";
 import { LiveBanner } from "./live-banner";
 import { ConsultAlert } from "./consult-inbox";
-import { deletionStore, useStore } from "./demo-store";
 
 export interface PartnerNavItem { label: string; href: string; icon: LucideIcon }
 export const NAV: { title: string; items: PartnerNavItem[] }[] = [
@@ -145,8 +144,15 @@ function OnlineSwitch() {
 /** Pending agreement signature and scheduled account deletion, on every page. */
 function AccountNotices() {
   const pathname = usePathname();
-  const deletion = useStore(deletionStore);
   const { me, agreement } = usePartner();
+  const [deletion, setDeletion] = useState<{ scheduledFor: string } | null>(null);
+  // Re-checked on page change, so cancelling on Privacy clears it everywhere.
+  useEffect(() => {
+    if (!me) return;
+    let alive = true;
+    void partnerApi.privacy.deletion().then((r) => { if (alive && r.ok) setDeletion(r.data.deletion); });
+    return () => { alive = false; };
+  }, [me, pathname]);
   if (!me) return null;
   const deadline = agreement?.deadline
     ? new Date(agreement.deadline).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" })

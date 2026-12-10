@@ -1,110 +1,101 @@
 "use client";
 
 /**
- * Privacy & data (DPDP Act 2023).
- *   • What we hold and why, with retention periods
- *   • Download: quick JSON now (REAL: your account data from the server, with
- *     file keys and internal fields removed, plus this browser's demo data);
- *     full archive on request (one per 7 days, ready within 48 hours, DEMO)
- *   • Consents: as easy to withdraw as to give, with the time of change
- *   • Delete account (DEMO): blocked during a live session or live stream;
- *     reason, type DELETE, OTP; 30-day grace period with cancel; final payout
- *     is made first; records the law requires are kept, the rest is erased
+ * Privacy & data (DPDP Act 2023). All on the server:
+ *   • what we hold and why, with retention periods
+ *   • download: quick JSON now, full archive (sessions, your messages, ledger,
+ *     payouts, follow-ups, lives) once per N days; both real files
+ *   • consents (optional only), each change logged with its time
+ *   • delete account: password + DELETE; offline at once; admin completes it
+ *     after the grace period and the final payout; cancel any time before
  */
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Database, Download, FileArchive, Loader2, ShieldCheck, Trash2, UserCog } from "lucide-react";
-import { AdminButton, AdminInput, AdminSelect, AdminTextarea, Badge, Card, Field, Modal, PageHeader, StatsSkeleton, Toggle, useAdminToast, useOnMount } from "@/app/admin/_components";
+import { AdminButton, AdminInput, AdminSelect, AdminTextarea, Badge, Card, Field, Modal, PageHeader, StatsSkeleton, Toggle, useAdminToast } from "@/app/admin/_components";
+import { partnerApi, type PrivacyState } from "@/lib/astrologer-api";
 import { usePartner } from "../../_components/partner-context";
-import { DEMO_SESSION_KEY, fmtDateTime, inr, nowMs } from "../../_components/demo";
-import { blockedStore, consentStore, deletionStore, exportsStore, followUpsStore, liveStore, reportsStore, taxProfileStore, twoStepStore, useStore } from "../../_components/demo-store";
-import { partnerApi } from "@/lib/astrologer-api";
+import { fmtDateTime, inr } from "../../_components/demo";
 
-const D = 86400000;
-const GRACE_DAYS = 30;
 const REASONS = ["Not getting enough customers", "Fees are too high", "Taking a long break", "Joining another platform", "Privacy concerns", "Other"];
-
 const HOLDINGS = [
-  { what: "Profile (name, photo, bio, languages, rates)", why: "To show you to customers", keep: "Deleted 30 days after closing" },
-  { what: "KYC documents (PAN, Aadhaar, bank proof)", why: "Legal verification and payouts", keep: "Kept as required by law, then deleted" },
-  { what: "Payout account", why: "To pay you", keep: "Deleted after the final payout" },
-  { what: "Earnings, invoices and TDS records", why: "Tax law", keep: "Kept up to 8 years as tax law requires" },
-  { what: "Chat transcripts and session records", why: "Customer complaints and safety", keep: "180 days after the session, then deleted" },
-  { what: "Reviews about you", why: "Customer trust", keep: "Kept but no longer linked to your name" },
-  { what: "Login history and devices", why: "Account security", keep: "90 days" },
+  { what: "Profile (name, photo, bio, languages, rates)", why: "To show you to customers", keep: "Removed when the deletion is completed" },
+  { what: "KYC documents (PAN, Aadhaar, bank proof)", why: "Legal verification and payouts", keep: "Kept as long as the law requires, then deleted" },
+  { what: "Payout account", why: "To pay you", keep: "Kept with payout records for tax law" },
+  { what: "Earnings, statements and TDS records", why: "Tax law", keep: "Up to 8 years" },
+  { what: "Session records and chat transcripts", why: "Customer complaints, refunds and safety", keep: "As long as the customer's records are kept" },
+  { what: "Reviews about you", why: "Customer trust", keep: "Kept on the session; your profile is no longer shown" },
+  { what: "Private notes, follow-up settings, referral code, online time", why: "Panel features", keep: "Erased when the deletion is completed" },
 ];
+const rs = (p: number) => inr(Math.round(p) / 100);
+const kb = (b: number) => (b > 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 export default function PrivacyPage() {
   const { me, loading } = usePartner();
   const { toast } = useAdminToast();
-  const consent = useStore(consentStore);
-  const deletion = useStore(deletionStore);
-  const exports = useStore(exportsStore);
+  const [s, setS] = useState<PrivacyState | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"" | "quick" | "full" | "del" | "cancel">("");
   const [now, setNow] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [del, setDel] = useState<null | { step: 1 | 2; reason: string; note: string; confirm: string; otp?: string; code: string }>(null);
-  useOnMount(() => setNow(nowMs()));
+  const [del, setDel] = useState<null | { reason: string; note: string; confirm: string; password: string }>(null);
 
-  if (loading || !me || !now) return <StatsSkeleton count={3} />;
-  const inSession = typeof window !== "undefined" && Boolean(sessionStorage.getItem(DEMO_SESSION_KEY));
-  const isLive = liveStore.get() !== null;
-  const lastFull = exports.find((e) => e.kind === "full");
-  const fullAllowed = !lastFull || now - Date.parse(lastFull.at) > 7 * D;
-  const payable = 6240.5;
+  const load = useCallback(async () => {
+    const r = await partnerApi.privacy.state();
+    if (r.ok) { setS(r.data); setNow(Date.now()); setErr(null); } else setErr(r.message);
+  }, []);
+  useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
 
-  const quickDownload = async () => {
-    setBusy(true);
-    // Strip storage keys and internal fields before handing data out.
-    const { kyc, ...rest } = me;
-    // Agreement signatures come from the server (the legal record).
-    const agr = await partnerApi.agreement.state();
-    const data = {
-      exportedAt: new Date(nowMs()).toISOString(),
-      notice: "Your Astrounkle partner data. Fields marked demo come from this browser while those features are in preview.",
-      account: { ...rest, kyc: kyc.map(({ fileKey: _k, ...d }) => { void _k; return d; }) },
-      agreementSignatures: agr.ok ? agr.data.history : [],
-      demo: {
-        taxProfile: taxProfileStore.get(), twoStepLogin: { method: twoStepStore.get().method, enabledAt: twoStepStore.get().enabledAt },
-        consents: consent, blockedCustomers: blockedStore.get(), reportsFiled: reportsStore.get(), followUps: followUpsStore.get() ?? [],
-      },
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `astrounkle-partner-data-${new Date(nowMs()).toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    exportsStore.set((l) => [{ id: `ex_${nowMs()}`, at: new Date(nowMs()).toISOString(), kind: "quick" as const, status: "ready" as const }, ...l].slice(0, 20));
-    setBusy(false);
-    toast("Your data was downloaded", "success");
+  if (loading || !me) return <StatsSkeleton count={3} />;
+  if (!s) return err ? <Card className="p-5 text-sm text-rose-700">{err}</Card> : <StatsSkeleton count={3} />;
+
+  const download = async (kind: "quick" | "full") => {
+    setBusy(kind);
+    try {
+      const res = await fetch(partnerApi.privacy.exportUrl(kind), { credentials: "same-origin" });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        toast(b?.error?.message ?? "Could not prepare the file. Please try again.", "error");
+        return;
+      }
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `astrounkle-partner-data-${kind}.json`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast(kind === "full" ? "Your full archive was downloaded" : "Your data was downloaded", "success");
+      void load();
+    } finally { setBusy(""); }
   };
-
-  const requestFull = () => {
-    if (!fullAllowed) return;
-    exportsStore.set((l) => [{ id: `ex_${nowMs()}`, at: new Date(nowMs()).toISOString(), kind: "full" as const, status: "preparing" as const }, ...l].slice(0, 20));
-    toast("Requested. We email a secure download link within 48 hours.", "success");
+  const setConsent = async (patch: { marketing?: boolean; whatsapp?: boolean; research?: boolean }) => {
+    const r = await partnerApi.privacy.setConsents(patch);
+    if (!r.ok) return toast(r.message, "error");
+    setS({ ...s, consents: r.data });
   };
-
-  const setConsent = (patch: Partial<typeof consent>) => consentStore.set({ ...consent, ...patch, updatedAt: new Date(nowMs()).toISOString() });
-
-  const startDelete = () => {
-    if (inSession || isLive) return toast("Finish your live session or live stream first.", "error");
-    setDel({ step: 1, reason: REASONS[0], note: "", confirm: "", code: "" });
-  };
-  const sendOtp = () => {
+  const confirmDelete = async () => {
     if (!del) return;
-    const c = String(Math.floor(100000 + Math.random() * 900000));
-    setDel({ ...del, step: 2, otp: c, code: "" });
-    toast(`Demo OTP sent to ••••••${me.phone.slice(-4)}: ${c}`, "info");
-  };
-  const confirmDelete = () => {
-    if (!del?.otp || del.code !== del.otp) return toast("Wrong OTP", "error");
-    const t = nowMs();
-    deletionStore.set({ requestedAt: new Date(t).toISOString(), scheduledFor: new Date(t + GRACE_DAYS * D).toISOString(), reason: del.reason + (del.note.trim() ? `: ${del.note.trim()}` : "") });
+    setBusy("del");
+    const r = await partnerApi.privacy.requestDeletion({ password: del.password, confirm: del.confirm, reason: del.reason, note: del.note.trim() || undefined });
+    setBusy("");
+    if (!r.ok) return toast(r.message, "error");
     setDel(null);
-    toast(`Deletion scheduled. You can cancel within ${GRACE_DAYS} days.`, "info");
+    toast(`Deletion scheduled. You are offline and hidden. You can cancel within ${s.rules.deletionGraceDays} days.`, "info");
+    void load();
   };
+  const cancel = async () => {
+    setBusy("cancel");
+    const r = await partnerApi.privacy.cancelDeletion();
+    setBusy("");
+    if (!r.ok) return toast(r.message, "error");
+    toast(r.data.reviewNeeded ? "Deletion cancelled. Your profile is back with our team for a quick review." : "Deletion cancelled.", "success");
+    void load();
+  };
+
+  const owed = s.balance.availablePaise + s.balance.onHoldPaise + s.balance.inPayoutPaise;
+  const d = s.deletion;
+  const grievance = s.rules.grievanceEmail;
 
   return (
     <div className="space-y-6">
@@ -124,62 +115,58 @@ export default function PrivacyPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-3 p-5">
           <p className="flex items-center gap-2 font-semibold" style={{ color: "var(--a-fg)" }}><Download size={16} /> Download your data</p>
-          <p className="text-sm" style={{ color: "var(--a-muted)" }}>Quick download gives your account, KYC status, payout account (masked), activity and settings as a file right now.</p>
-          <AdminButton onClick={quickDownload} disabled={busy}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Download now (JSON)</AdminButton>
+          <p className="text-sm" style={{ color: "var(--a-muted)" }}>Quick download: account, KYC status (no document files), payout account (masked), agreements, consents, settings, blocks, account health and referrals.</p>
+          <AdminButton onClick={() => download("quick")} disabled={busy !== ""}>{busy === "quick" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Download now (JSON)</AdminButton>
           <div className="border-t pt-3" style={{ borderColor: "var(--a-border)" }}>
-            <p className="text-sm" style={{ color: "var(--a-muted)" }}>Full archive adds session records, transcripts, invoices and statements.</p>
-            <AdminButton className="mt-2" variant="outline" onClick={requestFull} disabled={!fullAllowed}><FileArchive size={15} /> Request full archive</AdminButton>
-            {!fullAllowed && lastFull && <p className="mt-1 text-xs" style={{ color: "var(--a-faint)" }}>One full archive every 7 days. Last requested {fmtDateTime(lastFull.at)}.</p>}
+            <p className="text-sm" style={{ color: "var(--a-muted)" }}>Full archive adds your sessions, your chat messages, earnings ledger, payouts, follow-ups, lives, appointments and private notes. Customer messages are counted, not copied, because they belong to the customer.</p>
+            <AdminButton className="mt-2" variant="outline" onClick={() => download("full")} disabled={busy !== "" || Boolean(s.nextFullAt)}>{busy === "full" ? <Loader2 size={15} className="animate-spin" /> : <FileArchive size={15} />} Download full archive</AdminButton>
+            {s.nextFullAt && <p className="mt-1 text-xs" style={{ color: "var(--a-faint)" }}>One full archive every {s.rules.fullExportEveryDays} days. Next from {fmtDateTime(s.nextFullAt)}.</p>}
           </div>
-          {exports.length > 0 && <ul className="space-y-1 text-xs" style={{ color: "var(--a-muted)" }}>{exports.slice(0, 5).map((e) => <li key={e.id} className="flex justify-between"><span>{e.kind === "full" ? "Full archive" : "Quick download"} · {fmtDateTime(e.at)}</span><Badge tone={e.status === "ready" ? "green" : "gold"}>{e.status}</Badge></li>)}</ul>}
+          {s.exports.length > 0 && <ul className="space-y-1 text-xs" style={{ color: "var(--a-muted)" }}>{s.exports.slice(0, 5).map((e) => <li key={e.at} className="flex justify-between"><span>{e.kind === "full" ? "Full archive" : "Quick download"} · {fmtDateTime(e.at)}</span><Badge tone="green">{kb(e.bytes)}</Badge></li>)}</ul>}
         </Card>
 
         <Card className="space-y-3 p-5">
           <p className="flex items-center gap-2 font-semibold" style={{ color: "var(--a-fg)" }}><ShieldCheck size={16} /> Your consents</p>
-          <p className="text-xs" style={{ color: "var(--a-muted)" }}>Service messages (requests, payouts, security) are needed to run your account and cannot be turned off here.</p>
-          <Toggle checked={consent.marketing} onChange={(v) => setConsent({ marketing: v })} label="Tips, campaigns and offers by email" />
-          <Toggle checked={consent.whatsapp} onChange={(v) => setConsent({ whatsapp: v })} label="Updates on WhatsApp" />
-          <Toggle checked={consent.research} onChange={(v) => setConsent({ research: v })} label="Invite me to product research" />
-          <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>{consent.updatedAt ? `Last changed ${fmtDateTime(consent.updatedAt)}` : "Not changed yet"}</p>
+          <p className="text-xs" style={{ color: "var(--a-muted)" }}>Service messages (requests, payouts, security) are needed to run your account and cannot be turned off here. Everything below is off until you turn it on.</p>
+          <Toggle checked={s.consents.marketing} onChange={(v) => setConsent({ marketing: v })} label="Tips, campaigns and offers by email" />
+          <Toggle checked={s.consents.whatsapp} onChange={(v) => setConsent({ whatsapp: v })} label="Updates on WhatsApp" />
+          <Toggle checked={s.consents.research} onChange={(v) => setConsent({ research: v })} label="Invite me to product research" />
+          <p className="text-[11px]" style={{ color: "var(--a-faint)" }}>{s.consents.updatedAt ? `Last changed ${fmtDateTime(s.consents.updatedAt)}` : "Not changed yet"}</p>
         </Card>
       </div>
 
       <Card className="space-y-3 p-5">
         <p className="flex items-center gap-2 font-semibold text-rose-700"><Trash2 size={16} /> Delete my partner account</p>
-        {deletion ? (
+        {d ? (
           <div className="space-y-3">
-            <p className="text-sm" style={{ color: "var(--a-fg)" }}>Deletion scheduled for <b>{new Date(deletion.scheduledFor).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</b> ({Math.max(0, Math.ceil((Date.parse(deletion.scheduledFor) - now) / D))} days left). Your profile is hidden from customers until then.</p>
-            <p className="text-xs" style={{ color: "var(--a-muted)" }}>Requested {fmtDateTime(deletion.requestedAt)} · {deletion.reason}</p>
-            <AdminButton onClick={() => { deletionStore.set(null); toast("Deletion cancelled. Welcome back.", "success"); }}>Cancel deletion</AdminButton>
+            <p className="text-sm" style={{ color: "var(--a-fg)" }}>Deletion scheduled for <b>{new Date(d.scheduledFor).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</b> ({Math.max(0, Math.ceil((Date.parse(d.scheduledFor) - now) / 86_400_000))} days left). You are offline and hidden from customers until then.</p>
+            <p className="text-xs" style={{ color: "var(--a-muted)" }}>Requested {fmtDateTime(d.requestedAt)} · {d.reason}{d.note ? `: ${d.note}` : ""}</p>
+            {owed > 0 && <p className="text-xs" style={{ color: "var(--a-muted)" }}>Your balance of {rs(owed)} is paid to your bank before the account is closed.</p>}
+            <AdminButton loading={busy === "cancel"} onClick={cancel}>Cancel deletion</AdminButton>
           </div>
         ) : (
           <>
             <ul className="list-disc space-y-1 pl-5 text-sm" style={{ color: "var(--a-muted)" }}>
-              <li>Your profile is hidden at once and removed after {GRACE_DAYS} days. You can cancel any time before that.</li>
-              <li>Your payable balance of <b style={{ color: "var(--a-fg)" }}>{inr(payable)}</b> and earnings still on hold are paid to your bank first.</li>
-              <li>Open complaints are closed first. Tax and legal records are kept only as long as the law requires.</li>
-              <li>Want a pause instead? <Link className="underline" href="/astrologer/security">Deactivate</Link> keeps everything and you can come back.</li>
+              <li>You go offline and your profile is hidden at once. It is removed after {s.rules.deletionGraceDays} days. You can cancel any time before that.</li>
+              <li>{owed > 0 ? <>Your balance of <b style={{ color: "var(--a-fg)" }}>{rs(owed)}</b> (withdrawable, on hold and in payout) is paid to your bank first.</> : "You have no balance to pay out."}</li>
+              <li>Tax, payout and session records are kept only as long as the law requires.</li>
+              <li>Want a pause instead? Go offline, or deactivate from the dashboard, and come back any time.</li>
             </ul>
-            {(inSession || isLive) && <p className="text-sm text-amber-700">Finish your live session or live stream to continue.</p>}
-            <AdminButton variant="danger" onClick={startDelete}>Delete my account</AdminButton>
+            {s.blockers.map((b) => <p key={b} className="text-sm text-amber-700">{b}</p>)}
+            <AdminButton variant="danger" disabled={s.blockers.length > 0} onClick={() => setDel({ reason: REASONS[0], note: "", confirm: "", password: "" })}>Delete my account</AdminButton>
           </>
         )}
-        <p className="border-t pt-3 text-xs" style={{ borderColor: "var(--a-border)", color: "var(--a-muted)" }}>Grievance Officer: grievance@astrounkle.com (reply in 72 hours). If you are not satisfied, you can approach the Data Protection Board of India.</p>
+        <p className="border-t pt-3 text-xs" style={{ borderColor: "var(--a-border)", color: "var(--a-muted)" }}>{grievance ? `Grievance Officer: ${grievance}. ` : ""}If you are not satisfied, you can approach the Data Protection Board of India.</p>
       </Card>
 
-      <Modal open={!!del} onClose={() => setDel(null)} title="Delete your partner account?" subtitle={`You have ${GRACE_DAYS} days to change your mind.`} size="sm">
-        {del && del.step === 1 && (
+      <Modal open={!!del} onClose={() => setDel(null)} title="Delete your partner account?" subtitle={`You have ${s.rules.deletionGraceDays} days to change your mind.`} size="sm">
+        {del && (
           <div className="space-y-4">
             <Field label="Why are you leaving?"><AdminSelect value={del.reason} onChange={(e) => setDel({ ...del, reason: e.target.value })}>{REASONS.map((r) => <option key={r}>{r}</option>)}</AdminSelect></Field>
-            <Field label="Anything we should know? (optional)"><AdminTextarea rows={2} value={del.note} onChange={(e) => setDel({ ...del, note: e.target.value.slice(0, 300) })} /></Field>
+            <Field label="Anything we should know? (optional)"><AdminTextarea rows={2} value={del.note} onChange={(e) => setDel({ ...del, note: e.target.value.slice(0, 500) })} /></Field>
+            <Field label="Your password"><AdminInput type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></Field>
             <Field label="Type DELETE to confirm"><AdminInput value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value.slice(0, 10) })} /></Field>
-            <AdminButton className="w-full" variant="danger" disabled={del.confirm !== "DELETE"} onClick={sendOtp}>Send OTP</AdminButton>
-          </div>
-        )}
-        {del && del.step === 2 && (
-          <div className="space-y-4">
-            <Field label={`OTP sent to ••••••${me.phone.slice(-4)}`}><AdminInput inputMode="numeric" value={del.code} onChange={(e) => setDel({ ...del, code: e.target.value.replace(/\D/g, "").slice(0, 6) })} autoComplete="one-time-code" /></Field>
-            <AdminButton className="w-full" variant="danger" disabled={del.code.length !== 6} onClick={confirmDelete}>Schedule deletion</AdminButton>
+            <AdminButton className="w-full" variant="danger" loading={busy === "del"} disabled={del.confirm !== "DELETE" || !del.password} onClick={confirmDelete}>Schedule deletion</AdminButton>
           </div>
         )}
       </Modal>

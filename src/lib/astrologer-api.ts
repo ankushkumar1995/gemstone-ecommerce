@@ -8,6 +8,7 @@ import type { AppointmentPrefs, AppointmentView } from "@/modules/appointments/a
 import type { AppointmentSettings, FollowUpSettings, PartnerReferralSettings } from "@/modules/astro-settings/astro-settings";
 import type { PartnerReferralView } from "@/modules/partner-referrals/referral.service";
 import type { MonthSummary, Statement, TaxProfile } from "@/modules/partner-statements/statement.service";
+import type { Consents, DeletionView, PrivacyState } from "@/modules/partner-privacy/privacy.service";
 import type { FollowUpPrefs, PartnerFollowUpView } from "@/modules/follow-ups/follow-up.service";
 import type { HealthItemView, PartnerHealth } from "@/modules/partner-health/health.service";
 import type { ApiResponse } from "@/core/http";
@@ -185,6 +186,14 @@ export const partnerApi = {
     get: (month: string) => request<Statement>(`/api/v1/astrologer/statements/${encodeURIComponent(month)}`),
     saveProfile: (p: Omit<TaxProfile, "updatedAt">) => request<TaxProfile>("/api/v1/astrologer/tax-profile", json("PUT", p)),
   },
+  privacy: {
+    state: () => request<PrivacyState>("/api/v1/astrologer/privacy"),
+    setConsents: (p: { marketing?: boolean; whatsapp?: boolean; research?: boolean }) => request<Consents>("/api/v1/astrologer/privacy", json("PATCH", p)),
+    deletion: () => request<{ deletion: DeletionView | null }>("/api/v1/astrologer/privacy/deletion"),
+    requestDeletion: (b: { password: string; confirm: string; reason: string; note?: string }) => request<DeletionView>("/api/v1/astrologer/privacy/deletion", json("POST", b)),
+    cancelDeletion: () => request<{ ok: true; reviewNeeded: boolean }>("/api/v1/astrologer/privacy/deletion", { method: "DELETE" }),
+    exportUrl: (kind: "quick" | "full") => `/api/v1/astrologer/privacy/export?kind=${kind}`,
+  },
   referral: {
     get: () => request<{ enabled: boolean; code: string | null; rules: PartnerReferralSettings; items: PartnerReferralView[]; stats: { invited: number; inProgress: number; earnedPaise: number; possiblePaise: number } }>("/api/v1/astrologer/referral"),
   },
@@ -209,7 +218,7 @@ export const partnerApi = {
   },
   request,
 };
-export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey, PartnerFollowUpView, FollowUpPrefs, FollowUpSettings, HealthItemView, PartnerHealth, PartnerReferralView, PartnerReferralSettings, MonthSummary, Statement, TaxProfile };
+export type { PartnerDashboard, PartnerPerformance, PartnerCustomerRow, PartnerCustomerDetail, Kpi, KpiKey, PartnerFollowUpView, FollowUpPrefs, FollowUpSettings, HealthItemView, PartnerHealth, PartnerReferralView, PartnerReferralSettings, MonthSummary, Statement, TaxProfile, Consents, DeletionView, PrivacyState };
 
 export type ConsultInbox = { requests: SessionView[]; active: SessionView | null; live: { id: string; title: string; startedAt: string | null } | null; waiting: number; sig: string };
 export type EarningsRules = { holdDays: number; minPayoutPaise: number; cycle: string; cycleWeekday: number; autoCreate: boolean; maxPerRequestPaise: number; tds: { enabled: boolean; ratePct: number; noPanRatePct: number }; requireVerifiedAccount: boolean; commissionPct: number };

@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Free Dosha Checker — Manglik, Kaal Sarp & Sade Sati",
   description:
-    "Check your kundli for Manglik (Mangal) dosha, Kaal Sarp dosha and Sade Sati free by date of birth. Know which doshas apply to you, what they mean, and their remedies.",
+    "Free dosha checker by date of birth: find Manglik dosha, Kaal Sarp dosha and Sade Sati in your kundli, what each means and the remedies.",
   keywords: [
     "manglik dosha calculator",
     "mangal dosha check",

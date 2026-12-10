@@ -7,7 +7,7 @@ import { faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Ask an Astrologer Online — Get a Written Answer in 24 Hours",
   description:
-    "Ask any question and get a personalised, written answer from a certified Vedic astrologer online within 24 hours. Expert guidance on career, marriage, love, health, finance and gemstone remedies.",
+    "Ask an astrologer online and get a written answer from a verified Vedic astrologer within 24 hours. Career, marriage, love, health, money and gemstone advice.",
   keywords: [
     "ask an astrologer online",
     "ask astrologer free",

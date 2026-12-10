@@ -6,7 +6,7 @@ import { PoojaWhy, PoojaTestimonials } from "@/components/pooja/pooja-why-review
 export const metadata: Metadata = {
   title: "Book Online Havan & Yagya | Vedic Anushthan by Expert Pandits",
   description:
-    "Book Vedic havan, yagya and anushthan with mantra jaap and ahutis performed in your name. Ekal or samuhik, daily updates, live darshan and havan bhasma delivered home.",
+    "Book online havan, yagya and anushthan with mantra jaap performed in your name. Ekal or samuhik, daily updates, live darshan and bhasma delivered home.",
   alternates: { canonical: "/havan" },
 };
 

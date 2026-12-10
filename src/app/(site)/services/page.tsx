@@ -5,7 +5,7 @@ import { ServicesView } from "@/components/services/services-view";
 export const metadata: Metadata = {
   title: "Online Astrology Consultation & Vedic Services in India",
   description:
-    "Book an online astrology consultation with the best Vedic astrologers in India — kundli analysis, kundli matching, gemstone consultation, career, marriage & medical astrology, vastu, muhurat and numerology over call or video.",
+    "Online astrology consultation with Vedic astrologers in India: kundli analysis, matching, career, marriage, health, vastu, muhurat and numerology.",
   keywords: [
     "online astrology consultation",
     "vedic astrology consultation",

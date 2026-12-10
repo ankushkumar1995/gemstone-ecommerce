@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Free Kundli Online — Janam Kundali by Date of Birth",
   description:
-    "Generate your free Janam Kundli (Vedic birth chart) online by date of birth. Get your Lagna, Moon sign (Rashi), Nakshatra and all 9 planetary positions instantly — Lahiri ayanamsa, no sign-up.",
+    "Free kundli online by date of birth: your Janam Kundali with Lagna, Moon sign (Rashi), Nakshatra and all 9 planets in seconds. Lahiri ayanamsa, no sign-up.",
   keywords: [
     "free kundli",
     "janam kundali",

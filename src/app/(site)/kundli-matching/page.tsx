@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Free Kundli Matching for Marriage — Gun Milan Online",
   description:
-    "Free online kundli matching for marriage by Ashtakoot Gun Milan. Check marriage compatibility and get your score out of 36 gunas across all 8 kootas — Varna, Vashya, Tara, Yoni, Gana, Bhakoot, Nadi and more.",
+    "Free kundli matching for marriage: Ashtakoot Gun Milan score out of 36 across all 8 kootas, with Nadi, Bhakoot and Gana dosha checked by date of birth.",
   keywords: [
     "kundli matching",
     "kundli matching for marriage",

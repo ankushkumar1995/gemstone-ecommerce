@@ -5,9 +5,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Lucky Dates & Number Calculator — Free Numerology by Date of Birth",
+  title: "Lucky Dates Calculator: Free Numerology by Date of Birth",
   description:
-    "Free lucky dates calculator. Find your lucky dates, Mulank (root number), Bhagyank (destiny number), ruling planet and lucky colour from your date of birth using Vedic numerology.",
+    "Free lucky dates calculator: your lucky dates, Mulank, Bhagyank, ruling planet and lucky colour from your date of birth by Vedic numerology.",
   keywords: [
     "lucky dates calculator",
     "lucky number calculator",

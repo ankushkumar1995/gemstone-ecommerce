@@ -3,7 +3,7 @@ import { LegalDoc, type LegalSection } from "@/components/legal/legal-doc";
 import { LEGAL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Terms of Use | AstroUnkle",
+  title: "Terms of Use",
   description: "The rules for using AstroUnkle: eligibility, consultations, wallet, AI features, community guidelines and liability.",
   alternates: { canonical: LEGAL.paths.terms },
 };

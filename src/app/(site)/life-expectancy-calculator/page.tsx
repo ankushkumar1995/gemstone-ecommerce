@@ -5,9 +5,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Life Expectancy Calculator India: Lifespan, Health Age & Score",
+  title: "Life Expectancy Calculator India: Lifespan & Health Age",
   description:
-    "Free life expectancy calculator for India. Answer 12 questions on habits and health to see your estimated lifespan range, health age and the changes that add the most years. Based on SRS life tables.",
+    "Free life expectancy calculator for India: 12 questions on habits and health give your estimated lifespan, health age and the changes that help most.",
   keywords: [
     "life expectancy calculator",
     "life expectancy calculator india",

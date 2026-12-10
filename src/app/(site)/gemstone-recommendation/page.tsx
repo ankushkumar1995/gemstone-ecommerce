@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Gemstone Recommendation — Which Gemstone Should I Wear?",
   description:
-    "Free astrological gemstone recommendation by date of birth. Find out which gemstone you should wear based on your Lagna and Moon sign — then buy a certified, energised stone.",
+    "Which gemstone should I wear? Free gemstone recommendation by date of birth, based on your Lagna and Moon sign, with certified energised stones to buy.",
   keywords: [
     "which gemstone should I wear",
     "gemstone recommendation",

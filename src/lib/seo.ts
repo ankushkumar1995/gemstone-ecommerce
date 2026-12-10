@@ -18,6 +18,8 @@ export function organizationSchema() {
     "@type": "Organization",
     "@id": `${BASE}/#organization`,
     name: BRAND.name,
+    // People type the brand many ways; this helps Google match them to one entity.
+    alternateName: ["AstroUnkle", "Astro Unkle", "Astrounkle.com"],
     legalName: BRAND.legalName,
     url: BASE,
     logo: `${BASE}/images/image1.png`,
@@ -35,6 +37,8 @@ export function websiteSchema() {
     "@id": `${BASE}/#website`,
     url: BASE,
     name: BRAND.name,
+    alternateName: ["AstroUnkle", "Astro Unkle"],
+    inLanguage: ["en-IN", "hi-IN"],
     description: BRAND.metaDescription,
     publisher: { "@id": `${BASE}/#organization` },
     potentialAction: {

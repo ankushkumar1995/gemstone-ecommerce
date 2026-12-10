@@ -5,7 +5,7 @@ import { BlogListView } from "@/components/blog/blog-list-view";
 export const metadata: Metadata = {
   title: "Astrology & Gemstone Blog — Vedic Guides & Remedies",
   description:
-    "Expert guides on Vedic astrology, gemstones, planets, zodiac signs and remedies. Learn which gemstone suits your rashi, how to read your kundli and more — from Astrounkle's astrologers.",
+    "Vedic astrology and gemstone guides: planets, zodiac signs, doshas and remedies. Learn which gemstone suits your rashi and how to read your kundli.",
   keywords: [
     "astrology blog",
     "gemstone guide",

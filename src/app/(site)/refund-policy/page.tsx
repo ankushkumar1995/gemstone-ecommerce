@@ -3,7 +3,7 @@ import { LegalDoc, type LegalSection } from "@/components/legal/legal-doc";
 import { LEGAL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Refund and Cancellation Policy | AstroUnkle",
+  title: "Refund and Cancellation Policy",
   description: "Refunds for wallet recharges, consultations, booked appointments, poojas and products on AstroUnkle.",
   alternates: { canonical: LEGAL.paths.refunds },
 };

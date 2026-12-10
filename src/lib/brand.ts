@@ -29,16 +29,22 @@ export const BRAND = {
   /** Short marketing tagline. */
   tagline: "Certified gemstones, astrologically energised.",
   /** SEO meta title default. */
-  metaTitle:
-    "Astrounkle — Online Astrology Consultation & Certified Gemstones in India",
+  metaTitle: "Astrounkle: Talk to Astrologer Online, Free Kundli & Rashifal",
   /** SEO meta description default. */
-  metaDescription:
-    "Consult the best Vedic astrologers online in India for career, marriage, health & finance. Get your free kundli, birth chart analysis and 100% certified natural gemstones — energised and delivered to your door.",
+  metaDescription: "Talk to verified Vedic astrologers online by chat, call or video. Free kundli, kundli matching, daily rashifal, online pooja and certified gemstones.",
   /**
    * Default SEO keywords. Curated from high-ranking astrology + gemstone
    * search terms. Used across metadata; keep broad head terms first.
    */
   keywords: [
+    "talk to astrologer",
+    "talk to astrologer online",
+    "chat with astrologer",
+    "astrologer online",
+    "aaj ka rashifal",
+    "horoscope today",
+    "online pooja booking",
+    "astrologer for marriage",
     "online astrology consultation",
     "best astrologer in India",
     "consult astrologer online",

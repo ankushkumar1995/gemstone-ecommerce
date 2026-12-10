@@ -7,7 +7,7 @@ import { CONSULTATION_FAQS } from "@/data/consultation-faqs";
 export const metadata: Metadata = {
   title: "Online Astrology Consultation | Talk to a Vedic Astrologer",
   description:
-    "Book an online astrology consultation with verified Vedic astrologers for career, marriage, love, health and money. Share your birth details and get a call back.",
+    "Online astrology consultation with verified Vedic astrologers for career, marriage, love, health and money. Share your birth details and get a call back.",
   alternates: { canonical: "/consultation" },
 };
 

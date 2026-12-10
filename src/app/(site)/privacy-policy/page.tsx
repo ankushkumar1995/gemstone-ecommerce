@@ -3,7 +3,7 @@ import { LegalDoc, type LegalSection } from "@/components/legal/legal-doc";
 import { LEGAL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | AstroUnkle",
+  title: "Privacy Policy",
   description: "What AstroUnkle collects, why, who it is shared with, how long it is kept and how to delete your account.",
   alternates: { canonical: LEGAL.paths.privacy },
 };

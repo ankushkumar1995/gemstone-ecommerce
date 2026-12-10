@@ -5,9 +5,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Pitra Dosh Calculator — Check Pitra Dosha Free by Date of Birth",
+  title: "Pitra Dosh Calculator: Check Pitra Dosha Free",
   description:
-    "Free Pitra Dosh calculator. Check your kundli for Pitra Dosha (ancestral karmic debt) by date of birth, see how it forms and learn the Shraddh, Tarpan and Pind Daan remedies.",
+    "Free Pitra Dosh calculator: check your kundli for Pitra Dosha by date of birth, see how it forms and the Shraddh, Tarpan and Pind Daan remedies.",
   keywords: [
     "pitra dosh calculator",
     "pitra dosha check",

@@ -6,7 +6,7 @@ import { breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Gemstone for Your Zodiac Sign — Lucky Stone by Rashi",
   description:
-    "Find the lucky gemstone for every zodiac sign (Rashi). See which gemstone to wear for Aries, Taurus, Gemini and all 12 Vedic Moon signs, with benefits and shopping links.",
+    "Lucky gemstone for every zodiac sign (Rashi): the right stone for Aries to Pisces by Vedic Moon sign, with benefits, how to wear it and certified stones.",
   keywords: [
     "gemstone by zodiac sign",
     "lucky gemstone for my rashi",

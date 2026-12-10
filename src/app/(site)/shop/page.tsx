@@ -7,7 +7,7 @@ import type { ProductCategory, ZodiacSign } from "@/types";
 export const metadata: Metadata = {
   title: "Buy Certified Gemstones Online in India",
   description:
-    "Buy 100% certified natural gemstones online in India — blue sapphire (neelam), yellow sapphire (pukhraj), ruby (manik), emerald (panna) and more. Shop by zodiac sign with free astrological guidance and lab certification.",
+    "Buy certified natural gemstones online in India: neelam, pukhraj, ruby, emerald and more, lab certified, with free astrological guidance by zodiac sign.",
   keywords: [
     "buy gemstones online India",
     "certified natural gemstones",

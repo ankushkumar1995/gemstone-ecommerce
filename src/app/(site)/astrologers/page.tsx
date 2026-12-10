@@ -4,7 +4,7 @@ import { astrologerService, type PublicListFilter } from "@/modules/astrologers"
 import { DirectoryView } from "@/components/astrologers/directory-view";
 
 export const metadata: Metadata = {
-  title: "Talk to Astrologers Online · Chat & Call Verified Astrologers",
+  title: "Talk to Astrologer Online: Chat & Call Verified Astrologers",
   description: "Chat or call verified Vedic, KP, Tarot and Numerology astrologers online. See ratings, languages, experience and per-minute rates.",
   alternates: { canonical: "/astrologers" },
 };

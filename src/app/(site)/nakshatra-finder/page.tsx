@@ -6,7 +6,7 @@ import { toolSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Nakshatra Finder — Find Your Birth Star by Date of Birth",
   description:
-    "Free Nakshatra (birth star) finder. Discover your Nakshatra and Pada by date, time and place of birth, plus its ruling planet — the basis of your Vimshottari Dasha and kundli matching.",
+    "Free Nakshatra finder: your birth star and Pada by date, time and place of birth, with its ruling planet, the base of your dasha and kundli matching.",
   keywords: [
     "nakshatra finder",
     "birth star calculator",

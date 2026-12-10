@@ -34,6 +34,9 @@ const columns = [
       { label: "Find Your Stone", href: "/gemstone-by-zodiac" },
       { label: "Free Consultation", href: "/#free-consultation" },
       { label: "Free Kundli", href: "/free-kundli" },
+      { label: "Horoscope Today", href: "/horoscope" },
+      { label: "आज का राशिफल", href: "/rashifal" },
+      { label: "Talk to Astrologer", href: "/astrologers" },
     ],
   },
   {

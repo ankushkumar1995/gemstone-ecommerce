@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Moon Sign Calculator — Find Your Rashi by Date of Birth",
   description:
-    "Free Moon sign (Rashi) calculator. Find your Vedic Moon sign and Nakshatra by date, time and place of birth. Know your true Rashi — the foundation of Vedic astrology, rashifal and gemstones.",
+    "Free Moon sign calculator: find your Vedic Rashi and Nakshatra by date, time and place of birth. Your Moon sign decides your rashifal and gemstone.",
   keywords: [
     "moon sign calculator",
     "what is my moon sign",

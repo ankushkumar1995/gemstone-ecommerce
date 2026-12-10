@@ -7,7 +7,7 @@ import { toolSchema, faqSchema, breadcrumbSchema } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Love Calculator & FLAMES — Check Love Percentage by Name",
   description:
-    "Free love calculator and FLAMES game. Enter two names to get your fun love percentage and FLAMES result. For real astrological compatibility, try Kundli Matching.",
+    "Free love calculator and FLAMES: enter two names for a fun love percentage. For real astrological compatibility, use free Kundli Matching.",
   keywords: [
     "love calculator",
     "flames calculator",

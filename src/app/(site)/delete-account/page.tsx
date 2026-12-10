@@ -6,7 +6,7 @@ import { DeleteAccount } from "@/components/account/delete-account";
 import { LEGAL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Delete your account | AstroUnkle",
+  title: "Delete Your Account",
   description: "How to delete your AstroUnkle account and what data is deleted or kept.",
   alternates: { canonical: LEGAL.paths.deleteAccount },
 };

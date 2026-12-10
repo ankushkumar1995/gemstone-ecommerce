@@ -9,6 +9,8 @@ const BASE = BRAND.url.replace(/\/$/, "");
  * sitemap.
  */
 export default function robots(): MetadataRoute.Robots {
+  // Staging / preview copies must never be indexed (duplicate content). Set SITE_NOINDEX=true there.
+  if (process.env.SITE_NOINDEX === "true") return { rules: { userAgent: "*", disallow: "/" } };
   return {
     rules: {
       userAgent: "*",

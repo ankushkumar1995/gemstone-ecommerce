@@ -24,8 +24,13 @@ const display = Inter({
   display: "swap",
 });
 
+/** Staging / preview deployments: SITE_NOINDEX=true keeps them out of search. */
+const NOINDEX = process.env.SITE_NOINDEX === "true";
+
 export const metadata: Metadata = {
   metadataBase: new URL(BRAND.url),
+  // Google Search Console HTML-tag verification (optional; DNS verification also works).
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
   title: {
     default: BRAND.metaTitle,
     // Every page that sets its own `title` gets "<Page> — Astrounkle" applied.
@@ -40,11 +45,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   category: "Astrology & Gemstones",
   robots: {
-    index: true,
-    follow: true,
+    index: !NOINDEX,
+    follow: !NOINDEX,
     googleBot: {
-      index: true,
-      follow: true,
+      index: !NOINDEX,
+      follow: !NOINDEX,
       "max-image-preview": "large",
       "max-snippet": -1,
       "max-video-preview": -1,

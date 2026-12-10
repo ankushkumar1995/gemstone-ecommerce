@@ -16,8 +16,8 @@ export const BRAND = {
   legalName: "Astrounkle",
   /** Primary domain (no protocol). */
   domain: "astrounkle.com",
-  /** Canonical site URL (used for metadataBase, sitemap, robots). */
-  url: "https://astrounkle.com",
+  /** Canonical site URL (metadataBase, canonical tags, sitemap, robots). Must be the host that does NOT redirect: the live site serves www and redirects the bare domain to it. Override with NEXT_PUBLIC_SITE_URL. */
+  url: (process.env.NEXT_PUBLIC_SITE_URL || "https://www.astrounkle.com").replace(/\/+$/, ""),
   /** Customer support / care inbox. */
   email: "care@astrounkle.com",
   /** Transactional order inbox. */
